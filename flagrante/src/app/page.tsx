@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { StoreProvider, useStore } from "@/lib/store";
+import { TipsProvider } from "@/lib/tips";
 import { TopToggle, type ViewMode } from "@/components/TopToggle";
 import { Storefront } from "@/components/Storefront";
 import { MerchantPanel } from "@/components/MerchantPanel";
@@ -42,7 +43,9 @@ export default function Home() {
   return (
     <StoreProvider>
       <ToastProvider>
-        <App />
+        <TipsProvider>
+          <App />
+        </TipsProvider>
       </ToastProvider>
     </StoreProvider>
   );

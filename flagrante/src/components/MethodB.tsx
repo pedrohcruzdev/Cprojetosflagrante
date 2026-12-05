@@ -7,6 +7,8 @@ import { autoMap, downloadCsv, parseDelimited, sampleCsv, FIELD_LABELS } from "@
 import type { TargetField } from "@/lib/csv";
 import { parsePrice, parseQty, normalizeSize, normalizeCategory, brl } from "@/lib/format";
 import type { ImportRow, ImportSummary, Product } from "@/lib/types";
+import { HelpCard } from "./HelpCard";
+import { TIP_PLANILHA } from "@/lib/tips-content";
 import { UploadIcon, SheetIcon, DownloadIcon, CheckIcon } from "./icons";
 
 type Mapping = Record<TargetField, number | null>;
@@ -147,13 +149,11 @@ export function MethodB() {
             <h3 className="text-sm font-extrabold uppercase tracking-wide text-white sm:text-base">
               Importação Universal de Planilha do Sistema (CSV / Excel)
             </h3>
-            <p className="text-xs text-zinc-400">
-              Aceita qualquer exportação de caixa/estoque. O sistema detecta as colunas automaticamente,
-              atualiza o que existe, adiciona o que é novo e zera o que saiu.
-            </p>
           </div>
         </div>
       </header>
+
+      <HelpCard className="mb-4" {...TIP_PLANILHA} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-600 bg-zinc-800/60 px-5 py-3.5 text-sm font-bold text-zinc-200 transition-colors hover:border-[#D7FF3E] hover:text-white">

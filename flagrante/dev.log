@@ -5,24 +5,12 @@
 ▲ Next.js 16.5.0 (Turbopack)
 - Local:         http://localhost:3000
 - Network:       http://21.0.14.128:3000
-✓ Ready in 252ms
-✓ Running next.config.ts took 37ms
-Attention: Next.js now collects completely anonymous telemetry regarding usage.
-This information is used to shape Next.js' roadmap and prioritize features.
-You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
-https://nextjs.org/telemetry
-
+✓ Ready in 254ms
+✓ Running next.config.ts took 35ms
 - Cache Components enabled
 - Partial Prefetching enabled
 
- GET / 200 in 262ms (next.js: 112ms, application-code: 150ms)
- GET / 200 in 217ms (next.js: 4ms, application-code: 213ms)
- GET / 200 in 31ms (next.js: 1.3ms, application-code: 30ms)
-Route / is rendering with server caches disabled. Next.js skips Instant Navigation validation for this request, so you won't see its errors or insights. Component Metadata in React DevTools cannot reliably show which parts of the route Next.js can prerender or prefetch at runtime. Learn more: https://nextjs.org/docs/messages/cache-bypass-in-dev
- GET / 200 in 34ms (next.js: 1.1ms, application-code: 33ms)
- GET / 200 in 29ms (next.js: 2ms, application-code: 26ms)
- GET / 200 in 23ms (next.js: 1.0ms, application-code: 22ms)
- GET / 200 in 25ms (next.js: 1.1ms, application-code: 24ms)
+ GET / 200 in 251ms (next.js: 113ms, application-code: 138ms)
 ⚠ Blocked cross-origin request to Next.js dev resource /__nextjs_font/geist-latin.woff2 from "preview-chat-0957ea9c-71a2-4bcb-b980-c7d0c13120ba.space-z.ai".
 Cross-origin access to Next.js dev resources is blocked by default for safety.
 
@@ -34,3 +22,56 @@ module.exports = {
 }
 
 Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+ GET / 200 in 30ms (next.js: 1.6ms, application-code: 29ms)
+ GET / 200 in 28ms (next.js: 1.2ms, application-code: 26ms)
+Route / is rendering with server caches disabled. Next.js skips Instant Navigation validation for this request, so you won't see its errors or insights. Component Metadata in React DevTools cannot reliably show which parts of the route Next.js can prerender or prefetch at runtime. Learn more: https://nextjs.org/docs/messages/cache-bypass-in-dev
+ GET / 200 in 25ms (next.js: 1.3ms, application-code: 24ms)
+ GET / 200 in 191ms (next.js: 2ms, application-code: 189ms)
+ GET / 200 in 30ms (next.js: 1.2ms, application-code: 29ms)
+ GET / 200 in 25ms (next.js: 1.0ms, application-code: 24ms)
+ GET / 200 in 35ms (next.js: 1.7ms, application-code: 33ms)
+ GET / 200 in 25ms (next.js: 1.2ms, application-code: 24ms)
+ GET / 200 in 25ms (next.js: 1.3ms, application-code: 24ms)
+ GET / 200 in 35ms (next.js: 1.9ms, application-code: 33ms)
+✓ Compiled in 44ms
+⚠ Blocked cross-origin request to Next.js dev resource /__nextjs_original-stack-frames from "preview-chat-0957ea9c-71a2-4bcb-b980-c7d0c13120ba.space-z.ai".
+Cross-origin access to Next.js dev resources is blocked by default for safety.
+
+To allow this host in development, add it to "allowedDevOrigins" in next.config.js and restart the dev server:
+
+// next.config.js
+module.exports = {
+  allowedDevOrigins: ['preview-chat-0957ea9c-71a2-4bcb-b980-c7d0c13120ba.space-z.ai'],
+}
+
+Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+⚠ Blocked cross-origin request to Next.js dev resource /__nextjs_font/geist-mono-latin.woff2 from "preview-chat-0957ea9c-71a2-4bcb-b980-c7d0c13120ba.space-z.ai".
+Cross-origin access to Next.js dev resources is blocked by default for safety.
+
+To allow this host in development, add it to "allowedDevOrigins" in next.config.js and restart the dev server:
+
+// next.config.js
+module.exports = {
+  allowedDevOrigins: ['preview-chat-0957ea9c-71a2-4bcb-b980-c7d0c13120ba.space-z.ai'],
+}
+
+Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+[browser] Uncaught ReferenceError: useEffect is not defined
+    at TipsProvider (src/lib/tips.tsx:21:3)
+    at Set.forEach (<anonymous>)
+    at Home (src/app/page.tsx:46:9)
+  19 | export function TipsProvider({ children }: { children: React.ReactNode }) {
+  20 |   // Leitura síncrona na inicialização: a UI real só aparece depois da hidratação do
+> 21 |   // StoreProvider (tela de carregamento), então não há risco de mismatch no SSR.
+     |   ^
+  22 |   const [showTips, setShowTips] = useState<boolean>(() => {
+  23 |     if (typeof window === "undefined") return true;
+  24 |     try {
+⚠ Fast Refresh had to perform a full reload due to a runtime error.
+ GET / 200 in 32ms (next.js: 4ms, application-code: 28ms)
+ GET / 200 in 195ms (next.js: 2ms, application-code: 192ms)
+ GET / 200 in 21ms (next.js: 0.8ms, application-code: 20ms)
+ GET / 200 in 115ms (next.js: 3ms, application-code: 112ms)
+ GET / 200 in 25ms (next.js: 0.9ms, application-code: 24ms)
+ GET / 200 in 26ms (next.js: 0.9ms, application-code: 25ms)
+ GET / 200 in 18ms (next.js: 0.7ms, application-code: 18ms)

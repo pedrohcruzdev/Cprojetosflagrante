@@ -5,6 +5,8 @@ import { useStore } from "@/lib/store";
 import { CATEGORIES, STORE_NAME, STORE_SEAL, STORE_PLACE } from "@/lib/data";
 import { totalStock } from "@/lib/format";
 import { ProductCard } from "./ProductCard";
+import { HelpCard } from "./HelpCard";
+import { TIP_VITRINE } from "@/lib/tips-content";
 import { SearchIcon, MapPinIcon, ZapLiveIcon, WhatsAppIcon } from "./icons";
 
 export function Storefront() {
@@ -69,8 +71,11 @@ export function Storefront() {
         </div>
       </div>
 
+      {/* Dica: Vitrine Online */}
+      <HelpCard variant="light" className="mx-auto max-w-6xl px-4 pt-4" {...TIP_VITRINE} />
+
       {/* Busca e filtros */}
-      <div className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur">
+      <div className="sticky top-0 z-40 mt-3 border-b border-neutral-200 bg-white/95 backdrop-blur">
         <div className="mx-auto max-w-6xl px-4 py-3">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />

@@ -4,6 +4,8 @@ import React, { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
 import { brl, totalStock } from "@/lib/format";
+import { HelpCard } from "./HelpCard";
+import { TIP_API } from "@/lib/tips-content";
 import { CheckIcon, CopyIcon, BoltIcon, LinkIcon, KeyIcon } from "./icons";
 
 function CopyRow({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
@@ -117,12 +119,11 @@ export function MethodA() {
             <h3 className="text-sm font-extrabold uppercase tracking-wide text-white sm:text-base">
               Conexão Direta via API / Webhook (Tempo Real)
             </h3>
-            <p className="text-xs text-zinc-400">
-              Para Bling, Tiny, Linx, HiPER, Eccosys e qualquer ERP/PDV com webhook ou API aberta.
-            </p>
           </div>
         </div>
       </header>
+
+      <HelpCard className="mb-4" {...TIP_API} />
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {["Bling", "Tiny", "Linx", "HiPER", "Eccosys", "PDVs com webhook", "ERPs abertos"].map((s) => (

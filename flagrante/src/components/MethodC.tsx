@@ -6,6 +6,8 @@ import { useToast } from "./toast";
 import { brl, parsePrice } from "@/lib/format";
 import { CATEGORIES, makeId, placeholderImage } from "@/lib/data";
 import type { CategoryId, Product } from "@/lib/types";
+import { HelpCard } from "./HelpCard";
+import { TIP_BALCAO } from "@/lib/tips-content";
 import { MinusIcon, PlusIcon, SearchIcon, CartIcon, BoltIcon } from "./icons";
 
 export function MethodC() {
@@ -61,12 +63,11 @@ export function MethodC() {
             <h3 className="text-sm font-extrabold uppercase tracking-wide text-white sm:text-base">
               Baixa Rápida de Balcão / Cadastro Express
             </h3>
-            <p className="text-xs text-zinc-400">
-              Lançou algo na hora? Busque a peça e toque em −1 Venda ou +1 Reposição: a vitrine reflete no mesmo segundo.
-            </p>
           </div>
         </div>
       </header>
+
+      <HelpCard className="mb-4" {...TIP_BALCAO} />
 
       <div className="relative mb-4">
         <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />

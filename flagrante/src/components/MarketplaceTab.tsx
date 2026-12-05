@@ -8,6 +8,8 @@ import { downloadCsv, exportFilename, shopeeCsv, sheinCsv } from "@/lib/csv";
 import type { ExportVariant } from "@/lib/csv";
 import { categoryLabel } from "@/lib/data";
 import type { SyncOrigin } from "@/lib/types";
+import { HelpCard } from "./HelpCard";
+import { TIP_MARKETPLACE } from "@/lib/tips-content";
 import { DownloadIcon, ClockIcon, TrashIcon, CartIcon, PackageXIcon } from "./icons";
 
 const ORIGIN_STYLES: Record<SyncOrigin, string> = {
@@ -78,12 +80,11 @@ export function MarketplaceTab() {
               <h3 className="text-sm font-extrabold uppercase tracking-wide text-white sm:text-base">
                 Publicação em Lote — Shopee &amp; Shein
               </h3>
-              <p className="text-xs text-zinc-400">
-                Exporte somente peças com grade de verdade: evite publicar peça única de balcão no marketplace.
-              </p>
             </div>
           </div>
         </header>
+
+        <HelpCard className="mb-4" {...TIP_MARKETPLACE} />
 
         {/* Filtro de estoque mínimo */}
         <div className="rounded-xl border border-zinc-700 bg-zinc-800/40 p-3.5">

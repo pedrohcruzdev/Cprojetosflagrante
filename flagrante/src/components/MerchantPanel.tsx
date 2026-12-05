@@ -9,6 +9,8 @@ import { MethodA } from "./MethodA";
 import { MethodB } from "./MethodB";
 import { MethodC } from "./MethodC";
 import { MarketplaceTab } from "./MarketplaceTab";
+import { HelpCard } from "./HelpCard";
+import { TIP_CONEXAO_GERAL } from "@/lib/tips-content";
 import { RefreshIcon, StoreIcon, CartIcon, PackageXIcon, BoltIcon } from "./icons";
 
 type Tab = "conectar" | "marketplace";
@@ -110,12 +112,7 @@ export function MerchantPanel() {
       <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
         {tab === "conectar" ? (
           <>
-            <p className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 text-xs leading-relaxed text-zinc-400">
-              Três caminhos, um só estoque: <b className="text-zinc-200">A</b> para sistemas conectados em tempo real,{" "}
-              <b className="text-zinc-200">B</b> para quem exporta planilha do caixa/ERP,{" "}
-              <b className="text-zinc-200">C</b> para lançamento manual na hora. Tudo o que acontece aqui atualiza a
-              vitrine do cliente no mesmo segundo.
-            </p>
+            <HelpCard {...TIP_CONEXAO_GERAL} />
             <MethodA />
             <MethodB />
             <MethodC />
