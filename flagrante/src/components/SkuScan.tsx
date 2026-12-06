@@ -64,7 +64,19 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
   const [newMargin, setNewMargin] = useState("");
   const [newSizes, setNewSizes] = useState("P,M,G,GG");
   const [newQty, setNewQty] = useState(1);
+  /** quantidade por tamanho: tamanho -> unidades (ausente = usa a quantidade padrão) */
+  const [sizeQtys, setSizeQtys] = useState<Record<string, number>>({});
   const [photo, setPhoto] = useState<PhotoChoice>({ mode: "reserva" });
+
+  /** grade digitada no cadastro (tamanhos separados por vírgula) */
+  const newSizeList = useMemo(
+    () =>
+      newSizes
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean),
+    [newSizes],
+  );
 
   /** margem efetiva do cadastro: override individual ou padrão da categoria identificada */
   const newMarginEffective = useMemo(() => {
@@ -108,6 +120,7 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
     setNewMargin("");
     setNewQty(1);
     setNewSizes("P,M,G,GG");
+    setSizeQtys({});
     setNewCategory("camisetas");
     setPhoto({ mode: "reserva" });
   };
@@ -178,16 +191,14 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
       return;
     }
     const price = priceFromCost(cost, newMarginEffective);
-    const sizeList = newSizes
-      .split(",")
-      .map((s) => s.trim().toUpperCase())
-      .filter(Boolean);
+    const sizeList = newSizeList;
     if (sizeList.length === 0) {
       push("Informe a grade de tamanhos (ex.: P,M,G,GG ou 38,39,40 ou Único).", "error");
       return;
     }
     const stock: Record<string, number> = {};
-    sizeList.forEach((s) => (stock[s] = newQty));
+    sizeList.forEach((s) => (stock[s] = Math.max(0, sizeQtys[s] ?? newQty)));
+    const totalUnits = sizeList.reduce((a, s) => a + Math.max(0, sizeQtys[s] ?? newQty), 0);
     const marginIsOverride =
       newMargin.trim() !== "" &&
       Number.isFinite(Number(newMargin.replace(/\./g, "").replace(",", ".")));
@@ -207,7 +218,7 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
       type: "PRODUCT_ADD",
       product,
       origin: "Bipe",
-      detail: `Bipe — SKU novo: ${unknownSku} (${nameTrim}) — custo ${brl(cost)} + margem ${newMarginEffective}% = ${brl(price)}, preços dos canais calculados na hora — foto ${photoModeLabel(photo)} vinculada`,
+      detail: `Bipe — SKU novo: ${unknownSku} (${nameTrim}) — custo ${brl(cost)} + margem ${newMarginEffective}% = ${brl(price)}, preços dos canais calculados na hora — ${sizeList.length} tamanho(s), ${totalUnits} un. no total — foto ${photoModeLabel(photo)} vinculada`,
     });
     push(
       `SKU novo cadastrado: ${unknownSku} — custo ${brl(cost)} + margem ${newMarginEffective}% = ${brl(price)} na loja, canais já calculados`,
@@ -424,17 +435,56 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-bold text-zinc-400">Estoque por tamanho</span>
+                <span className="mb-1 block text-[11px] font-bold text-zinc-400">Estoque por tamanho (padrão)</span>
                 <input
                   type="number"
                   min={1}
                   max={999}
                   value={newQty}
-                  onChange={(e) => setNewQty(Math.max(1, Math.min(999, Number(e.target.value) || 1)))}
+                  onChange={(e) => {
+                    setNewQty(Math.max(1, Math.min(999, Number(e.target.value) || 1)));
+                    setSizeQtys({});
+                  }}
                   className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-[#D7FF3E]"
                 />
               </label>
             </div>
+
+            {/* Quantidade por tamanho — ajuste individual na entrada da peça */}
+            {newSizeList.length > 0 && (
+              <div className="mt-3 rounded-xl border border-zinc-700 bg-zinc-800/40 p-3">
+                <p className="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+                  Quantidade por tamanho — informe quantas unidades chegaram em cada um
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {newSizeList.map((s) => (
+                    <div
+                      key={s}
+                      className="flex items-center gap-1 rounded-lg border border-zinc-600 bg-zinc-900 py-1 pl-2 pr-1"
+                    >
+                      <span className="min-w-[22px] text-xs font-extrabold text-white">{s}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={999}
+                        value={sizeQtys[s] ?? newQty}
+                        onChange={(e) =>
+                          setSizeQtys((prev) => ({
+                            ...prev,
+                            [s]: Math.max(0, Math.min(999, Number(e.target.value) || 0)),
+                          }))
+                        }
+                        aria-label={`Quantidade do tamanho ${s} para ${unknownSku}`}
+                        className="w-12 rounded-md border border-zinc-700 bg-black px-1.5 py-1 text-center text-xs font-bold text-[#D7FF3E] outline-none focus:border-[#D7FF3E]"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[10px] text-zinc-500">
+                  A grade inteira recebe a quantidade padrão; ajuste tamanho por tamanho — preço da loja e das plataformas sai calculado na hora.
+                </p>
+              </div>
+            )}
 
             {/* Pré-visualização: margem da categoria + preços dos canais calculados na hora */}
             {newBasePrice != null && newCostValue != null && (

@@ -123,3 +123,10 @@ export function tipPromoCanal(name: string): HelpContent {
     how: "Ative a promoção na página Promoção Unificada; aqui você confere o preço do canal e exporta a planilha pronta. Desligou na loja ou esgotou? Sai da lista sozinho.",
   };
 }
+
+/** Central de Divulgação & Mensagens Prontas (texto definido pelo lojista) */
+export const TIP_DIVULGACAO: HelpContent = {
+  what: "central de divulgação rápida com três modelos de mensagem (novidade, promoção e últimas unidades) já com o link direto da vitrine.",
+  why: "você divulga peças novas ou ofertas em segundos com os dados e o link certos, sem digitar tudo do zero.",
+  how: "escolha o modelo (novidade, promoção ou últimas unidades), confira o texto e o link da vitrine e clique em enviar no WhatsApp ou copiar.",
+};

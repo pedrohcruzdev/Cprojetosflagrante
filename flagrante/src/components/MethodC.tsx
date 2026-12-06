@@ -10,14 +10,26 @@ import { HelpCard } from "./HelpCard";
 import { TIP_BALCAO } from "@/lib/tips-content";
 import { SkuScanEntry } from "./SkuScan";
 import { MarginPreview } from "./MarginPreview";
-import { MinusIcon, PlusIcon, SearchIcon, CartIcon, BoltIcon } from "./icons";
+import { DIVULGACAO_SKU_KEY } from "@/lib/divulgacao";
+import type { PageId } from "./NavBar";
+import { MinusIcon, PlusIcon, SearchIcon, CartIcon, BoltIcon, MegaphoneIcon } from "./icons";
 
-export function MethodC() {
+export function MethodC({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
   const { state, dispatch } = useStore();
   const { products } = state;
   const { push } = useToast();
 
   const [query, setQuery] = useState("");
+
+  /** Abre a Central de Divulgação já com esta peça pré-selecionada */
+  const divulgar = (p: Product) => {
+    try {
+      window.sessionStorage.setItem(DIVULGACAO_SKU_KEY, p.sku);
+    } catch {
+      // sessionStorage indisponível: segue sem pré-seleção
+    }
+    onNavigate?.("divulgacao");
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -104,9 +116,19 @@ export function MethodC() {
                     </b>
                   </p>
                 </div>
-                <span className="shrink-0 rounded-full bg-zinc-800 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-zinc-300">
-                  {total === 0 ? "Esgotado" : total <= 2 ? "Últimas peças" : "Disponível"}
-                </span>
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  <span className="rounded-full bg-zinc-800 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-zinc-300">
+                    {total === 0 ? "Esgotado" : total <= 2 ? "Últimas peças" : "Disponível"}
+                  </span>
+                  <button
+                    onClick={() => divulgar(p)}
+                    title="Abrir a Central de Divulgação com esta peça e o link da vitrine"
+                    className="flex items-center gap-1 rounded-full border border-zinc-700 px-2 py-1 text-[10px] font-bold text-zinc-300 transition-colors hover:border-[#D7FF3E] hover:text-[#D7FF3E]"
+                  >
+                    <MegaphoneIcon className="h-3 w-3" />
+                    Divulgar
+                  </button>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(p.stock).map(([size, qty]) => (
@@ -157,6 +179,18 @@ function QuickAdd() {
   const [margin, setMargin] = useState("");
   const [sizes, setSizes] = useState("");
   const [qty, setQty] = useState(5);
+  /** quantidade por tamanho: tamanho -> unidades (ausente = usa a quantidade padrão) */
+  const [sizeQtys, setSizeQtys] = useState<Record<string, number>>({});
+
+  /** grade digitada (tamanhos separados por vírgula) */
+  const sizeList = useMemo(
+    () =>
+      sizes
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean),
+    [sizes],
+  );
 
   /** margem efetiva: override individual ou padrão da categoria selecionada */
   const marginEffective = useMemo(() => {
@@ -187,16 +221,13 @@ function QuickAdd() {
       return;
     }
     const price = priceFromCost(costParsed, marginEffective);
-    const sizeList = sizes
-      .split(",")
-      .map((s) => s.trim().toUpperCase())
-      .filter(Boolean);
     if (sizeList.length === 0) {
       push("Informe a grade de tamanhos (ex.: P,M,G,GG ou 38,39,40 ou Único).", "error");
       return;
     }
     const stock: Record<string, number> = {};
-    sizeList.forEach((s) => (stock[s] = qty));
+    sizeList.forEach((s) => (stock[s] = Math.max(0, sizeQtys[s] ?? qty)));
+    const totalUnits = sizeList.reduce((a, s) => a + Math.max(0, sizeQtys[s] ?? qty), 0);
     const sku = `EXP-${makeId("x").slice(2, 8).toUpperCase()}`;
     const marginIsOverride =
       margin.trim() !== "" && Number.isFinite(Number(margin.replace(/\./g, "").replace(",", ".")));
@@ -215,7 +246,7 @@ function QuickAdd() {
     dispatch({
       type: "PRODUCT_ADD",
       product,
-      detail: `Cadastro express: ${nameTrim} (${sku}) — custo ${brl(costParsed)} + margem ${marginEffective}% = ${brl(price)}, preços dos canais calculados na hora — ${sizeList.length} tamanho(s), ${qty} un. cada`,
+      detail: `Cadastro express: ${nameTrim} (${sku}) — custo ${brl(costParsed)} + margem ${marginEffective}% = ${brl(price)}, preços dos canais calculados na hora — ${sizeList.length} tamanho(s), ${totalUnits} un. no total`,
     });
     push(
       `Produto cadastrado: ${nameTrim} — custo + margem ${marginEffective}% = ${brl(price)} na loja, canais já calculados`,
@@ -225,6 +256,7 @@ function QuickAdd() {
     setMargin("");
     setSizes("");
     setQty(5);
+    setSizeQtys({});
     setOpen(false);
   };
 
@@ -304,17 +336,56 @@ function QuickAdd() {
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-bold text-zinc-400">Estoque por tamanho</span>
+          <span className="mb-1 block text-[11px] font-bold text-zinc-400">Estoque por tamanho (padrão)</span>
           <input
             type="number"
             min={0}
             max={999}
             value={qty}
-            onChange={(e) => setQty(Math.max(0, Math.min(999, Number(e.target.value) || 0)))}
+            onChange={(e) => {
+              setQty(Math.max(0, Math.min(999, Number(e.target.value) || 0)));
+              setSizeQtys({});
+            }}
             className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-[#D7FF3E]"
           />
         </label>
       </div>
+
+      {/* Quantidade por tamanho — ajuste individual sem refazer contas */}
+      {sizeList.length > 0 && (
+        <div className="mt-3 rounded-xl border border-zinc-700 bg-zinc-800/40 p-3">
+          <p className="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+            Quantidade por tamanho — informe quantas unidades chegaram em cada um
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {sizeList.map((s) => (
+              <div
+                key={s}
+                className="flex items-center gap-1 rounded-lg border border-zinc-600 bg-zinc-900 py-1 pl-2 pr-1"
+              >
+                <span className="min-w-[22px] text-xs font-extrabold text-white">{s}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={sizeQtys[s] ?? qty}
+                  onChange={(e) =>
+                    setSizeQtys((prev) => ({
+                      ...prev,
+                      [s]: Math.max(0, Math.min(999, Number(e.target.value) || 0)),
+                    }))
+                  }
+                  aria-label={`Quantidade do tamanho ${s}`}
+                  className="w-12 rounded-md border border-zinc-700 bg-black px-1.5 py-1 text-center text-xs font-bold text-[#D7FF3E] outline-none focus:border-[#D7FF3E]"
+                />
+              </div>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[10px] text-zinc-500">
+            A grade inteira recebe a quantidade padrão; ajuste tamanho por tamanho antes de cadastrar — preço da loja e das plataformas já sai calculado.
+          </p>
+        </div>
+      )}
 
       {/* Pré-visualização: margem da categoria + preços dos canais calculados na hora */}
       {basePrice != null && costValue != null && (

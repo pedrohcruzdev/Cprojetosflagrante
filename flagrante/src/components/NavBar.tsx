@@ -11,6 +11,7 @@ import {
   InstagramIcon,
   LightbulbIcon,
   PercentIcon,
+  MegaphoneIcon,
 } from "./icons";
 
 export type PageId =
@@ -21,7 +22,8 @@ export type PageId =
   | "ml"
   | "instagram"
   | "precos"
-  | "promocoes";
+  | "promocoes"
+  | "divulgacao";
 
 interface NavItem {
   id: PageId;
@@ -40,6 +42,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "instagram", label: "Instagram / WhatsApp Shop", shortLabel: "Insta / Whats", icon: <InstagramIcon className="h-3.5 w-3.5 shrink-0" />, dot: "bg-[#E1306C]" },
   { id: "precos", label: "Taxas & Preços por Plataforma", shortLabel: "Taxas & Preços", icon: <PercentIcon className="h-3.5 w-3.5 shrink-0" /> },
   { id: "promocoes", label: "Promoção Unificada & Poucas Unidades", shortLabel: "Promoções", icon: <BoltIcon className="h-3.5 w-3.5 shrink-0" /> },
+  { id: "divulgacao", label: "Divulgação & Mensagens Prontas", shortLabel: "Divulgação", icon: <MegaphoneIcon className="h-3.5 w-3.5 shrink-0" /> },
 ];
 
 interface NavBarProps {

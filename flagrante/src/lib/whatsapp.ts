@@ -18,6 +18,14 @@ export function buildWhatsAppUrl(phone: string, text: string): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
+/**
+ * Link de disparo sem número fixo: abre o WhatsApp com o texto já preenchido
+ * para o lojista escolher o grupo, lista de transmissão ou Status.
+ */
+export function buildShareWhatsAppUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
 /** Mensagem de contato genérica (botões fixos da vitrine) */
 export function buildGeneralWhatsAppUrl(phone: string): string {
   const text = `Olá! Vim pela vitrine online da ${STORE_NAME} (${STORE_PLACE.replace(" — ", ", ")}) e quero conhecer as novidades!`;
@@ -27,6 +35,8 @@ export function buildGeneralWhatsAppUrl(phone: string): string {
 /**
  * Mensagem de oferta relâmpago (queima de estoque) pronta para disparo
  * na Lista VIP do WhatsApp ou para copiar nos Stories do Instagram.
+ * Leva o LINK DIRETO DA VITRINE (não tenta anexar foto — o cliente vê a peça
+ * na vitrine com estoque ao vivo e pede por lá).
  */
 export function buildPromoMessage(
   productName: string,
@@ -34,7 +44,7 @@ export function buildPromoMessage(
   oldPrice: number,
   promoPrice: number,
   unitsLeft: number,
-  whatsappUrl: string,
+  vitrineUrl: string,
 ): string {
   const pct = Math.max(0, Math.round((1 - promoPrice / oldPrice) * 100));
   return [
@@ -45,7 +55,7 @@ export function buildPromoMessage(
     "",
     `De ${brl(oldPrice)} por *${brl(promoPrice)}* (${pct}% OFF)`,
     "",
-    `Garanta a sua antes que acabe: ${whatsappUrl}`,
+    `Garanta a sua antes que acabe: ${vitrineUrl}`,
     "Peça nova, original, pronta entrega — retire no balcão ou combinamos o envio.",
   ].join("\n");
 }

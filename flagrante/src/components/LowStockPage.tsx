@@ -17,9 +17,11 @@ import {
   round2,
   totalStock,
 } from "@/lib/format";
-import { buildPromoMessage, buildWhatsAppUrl } from "@/lib/whatsapp";
+import { buildPromoMessage, buildShareWhatsAppUrl } from "@/lib/whatsapp";
+import { DIVULGACAO_SKU_KEY, vitrineLink } from "@/lib/divulgacao";
 import type { Product } from "@/lib/types";
-import { BoltIcon, WhatsAppIcon, InstagramIcon, CheckIcon } from "./icons";
+import type { PageId } from "./NavBar";
+import { BoltIcon, WhatsAppIcon, InstagramIcon, CheckIcon, MegaphoneIcon } from "./icons";
 
 const CHIP_DESCONTOS = [10, 20, 30, 40];
 
@@ -28,7 +30,7 @@ const CHIP_DESCONTOS = [10, 20, 30, 40];
  * e replica nas plataformas com proteção de margem; desligar na loja (ou esgotar o
  * estoque) desativa em todos os canais automaticamente.
  */
-export function LowStockPage() {
+export function LowStockPage({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
   const { state, dispatch } = useStore();
   const { products, settings } = state;
   const { push } = useToast();
@@ -87,6 +89,16 @@ export function LowStockPage() {
     setPriceDrafts((prev) => ({ ...prev, [p.id]: "" }));
   };
 
+  /** Abre a Central de Divulgação já com esta peça pré-selecionada */
+  const divulgar = (p: Product) => {
+    try {
+      window.sessionStorage.setItem(DIVULGACAO_SKU_KEY, p.sku);
+    } catch {
+      // sessionStorage indisponível: segue sem pré-seleção
+    }
+    onNavigate?.("divulgacao");
+  };
+
   const copyCaption = async (p: Product) => {
     const sizes = sizesLeft(p);
     const msg = promoMessage(p, sizes);
@@ -110,8 +122,9 @@ export function LowStockPage() {
       .join(", ");
 
   const promoMessage = (p: Product, sizes: string) => {
-    const waLink = `https://wa.me/${settings.whatsappNumber.replace(/\D/g, "")}`;
-    return buildPromoMessage(p.name, sizes, p.price, p.promo?.active && p.promo.price > 0 ? p.promo.price : promoPriceOf(p), totalStock(p), waLink);
+    // mensagem com o LINK DIRETO DA VITRINE (não tenta anexar foto via link do WhatsApp)
+    const link = vitrineLink();
+    return buildPromoMessage(p.name, sizes, p.price, p.promo?.active && p.promo.price > 0 ? p.promo.price : promoPriceOf(p), totalStock(p), link);
   };
 
   const promoPriceOf = (p: Product) => round2(p.price * (1 - desconto / 100));
@@ -195,7 +208,7 @@ export function LowStockPage() {
             const stock = totalStock(p);
             const isLow = stock > 0 && stock <= limite;
             const waMsg = promoMessage(p, sizesLeft(p));
-            const waUrl = buildWhatsAppUrl(settings.whatsappNumber, waMsg);
+            const waUrl = buildShareWhatsAppUrl(waMsg);
             const draft = priceDrafts[p.id] ?? "";
 
             return (
@@ -298,6 +311,14 @@ export function LowStockPage() {
                             Copiar para Stories
                           </button>
                           <button
+                            onClick={() => divulgar(p)}
+                            title="Abrir a Central de Divulgação com esta peça e o link da vitrine"
+                            className="flex items-center gap-2 rounded-xl border border-zinc-600 px-3.5 py-2 text-xs font-bold text-zinc-300 transition-colors hover:border-[#D7FF3E] hover:text-[#D7FF3E]"
+                          >
+                            <MegaphoneIcon className="h-4 w-4" />
+                            Divulgar
+                          </button>
+                          <button
                             onClick={() => deactivate(p)}
                             className="flex items-center gap-2 rounded-xl border border-zinc-600 px-3.5 py-2 text-xs font-bold text-zinc-300 transition-colors hover:border-red-400/60 hover:text-red-300"
                           >
@@ -307,13 +328,23 @@ export function LowStockPage() {
                         </>
                       )}
                       {!active && stock > 0 && (
-                        <button
-                          onClick={() => activatePct(p, desconto)}
-                          className="flex items-center gap-2 rounded-xl bg-[#D7FF3E] px-4 py-2.5 text-sm font-extrabold text-black transition-all hover:brightness-110 active:scale-[0.98]"
-                        >
-                          <BoltIcon className="h-4 w-4" />
-                          Ativar com {desconto}% OFF (1 clique)
-                        </button>
+                        <>
+                          <button
+                            onClick={() => activatePct(p, desconto)}
+                            className="flex items-center gap-2 rounded-xl bg-[#D7FF3E] px-4 py-2.5 text-sm font-extrabold text-black transition-all hover:brightness-110 active:scale-[0.98]"
+                          >
+                            <BoltIcon className="h-4 w-4" />
+                            Ativar com {desconto}% OFF (1 clique)
+                          </button>
+                          <button
+                            onClick={() => divulgar(p)}
+                            title="Abrir a Central de Divulgação com esta peça e o link da vitrine"
+                            className="flex items-center gap-2 rounded-xl border border-zinc-600 px-3.5 py-2.5 text-xs font-bold text-zinc-300 transition-colors hover:border-[#D7FF3E] hover:text-[#D7FF3E]"
+                          >
+                            <MegaphoneIcon className="h-4 w-4" />
+                            Divulgar
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -382,7 +413,7 @@ export function LowStockPage() {
                 const active = p.promo?.active && p.promo.price > 0;
                 const currentPromo = active ? p.promo!.price : promoPriceOf(p);
                 const msg = promoMessage(p, sizes);
-                const waUrl = buildWhatsAppUrl(settings.whatsappNumber, msg);
+                const waUrl = buildShareWhatsAppUrl(msg);
                 return (
                   <section key={p.id} className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -450,6 +481,14 @@ export function LowStockPage() {
                             >
                               <InstagramIcon className="h-4 w-4" />
                               Copiar para Stories
+                            </button>
+                            <button
+                              onClick={() => divulgar(p)}
+                              title="Abrir a Central de Divulgação com esta peça e o link da vitrine"
+                              className="flex items-center justify-center gap-2 rounded-xl border border-zinc-600 px-4 py-2.5 text-xs font-bold text-zinc-300 transition-colors hover:border-[#D7FF3E] hover:text-[#D7FF3E]"
+                            >
+                              <MegaphoneIcon className="h-4 w-4" />
+                              Divulgar
                             </button>
                             <button
                               onClick={() => deactivate(p)}

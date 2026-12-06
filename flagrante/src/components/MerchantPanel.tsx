@@ -13,10 +13,11 @@ import { PhotoBankTab } from "./PhotoBankTab";
 import { HelpCard } from "./HelpCard";
 import { TIP_CONEXAO_GERAL } from "@/lib/tips-content";
 import { RefreshIcon, StoreIcon, CartIcon, PackageXIcon, BoltIcon, CameraIcon } from "./icons";
+import type { PageId } from "./NavBar";
 
 type Tab = "conectar" | "fotos" | "pedidos";
 
-export function MerchantPanel() {
+export function MerchantPanel({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
   const { state, dispatch } = useStore();
   const { products, settings, orders } = state;
   const { push } = useToast();
@@ -119,7 +120,7 @@ export function MerchantPanel() {
             <HelpCard {...TIP_CONEXAO_GERAL} />
             <MethodA />
             <MethodB />
-            <MethodC />
+            <MethodC onNavigate={onNavigate} />
           </>
         ) : tab === "fotos" ? (
           <PhotoBankTab />

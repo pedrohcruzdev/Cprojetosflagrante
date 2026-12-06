@@ -9,9 +9,10 @@ import { MerchantPanel } from "@/components/MerchantPanel";
 import { ChannelPage } from "@/components/ChannelPage";
 import { PricesPage } from "@/components/PricesPage";
 import { LowStockPage } from "@/components/LowStockPage";
+import { DivulgacaoPage } from "@/components/DivulgacaoPage";
 import { ToastProvider } from "@/components/toast";
 
-const PAGES: PageId[] = ["vitrine", "painel", "shopee", "shein", "ml", "instagram", "precos", "promocoes"];
+const PAGES: PageId[] = ["vitrine", "painel", "shopee", "shein", "ml", "instagram", "precos", "promocoes", "divulgacao"];
 
 function App() {
   const { hydrated } = useStore();
@@ -48,13 +49,14 @@ function App() {
     <div className="relative">
       <NavBar page={page} onChange={setPage} />
       {page === "vitrine" && <Storefront />}
-      {page === "painel" && <MerchantPanel />}
+      {page === "painel" && <MerchantPanel onNavigate={setPage} />}
       {page === "shopee" && <ChannelPage channel="shopee" onNavigate={setPage} />}
       {page === "shein" && <ChannelPage channel="shein" onNavigate={setPage} />}
       {page === "ml" && <ChannelPage channel="ml" onNavigate={setPage} />}
       {page === "instagram" && <ChannelPage channel="instagram" onNavigate={setPage} />}
       {page === "precos" && <PricesPage />}
-      {page === "promocoes" && <LowStockPage />}
+      {page === "promocoes" && <LowStockPage onNavigate={setPage} />}
+      {page === "divulgacao" && <DivulgacaoPage onNavigate={setPage} />}
     </div>
   );
 }
