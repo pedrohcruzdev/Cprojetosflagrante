@@ -9,11 +9,12 @@ import { MethodA } from "./MethodA";
 import { MethodB } from "./MethodB";
 import { MethodC } from "./MethodC";
 import { OrdersFeed } from "./OrdersFeed";
+import { PhotoBankTab } from "./PhotoBankTab";
 import { HelpCard } from "./HelpCard";
 import { TIP_CONEXAO_GERAL } from "@/lib/tips-content";
-import { RefreshIcon, StoreIcon, CartIcon, PackageXIcon, BoltIcon } from "./icons";
+import { RefreshIcon, StoreIcon, CartIcon, PackageXIcon, BoltIcon, CameraIcon } from "./icons";
 
-type Tab = "conectar" | "pedidos";
+type Tab = "conectar" | "fotos" | "pedidos";
 
 export function MerchantPanel() {
   const { state, dispatch } = useStore();
@@ -104,8 +105,9 @@ export function MerchantPanel() {
 
       {/* Abas */}
       <div className="sticky top-14 z-40 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl gap-1 px-4">
+        <div className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabButton active={tab === "conectar"} onClick={() => setTab("conectar")} icon={<StoreIcon className="h-4 w-4" />} label="Conectar Sistema da Loja" />
+          <TabButton active={tab === "fotos"} onClick={() => setTab("fotos")} icon={<CameraIcon className="h-4 w-4" />} label="Banco de Fotos por SKU" />
           <TabButton active={tab === "pedidos"} onClick={() => setTab("pedidos")} icon={<CartIcon className="h-4 w-4" />} label="Pedidos & Feed Unificado" />
         </div>
       </div>
@@ -119,6 +121,8 @@ export function MerchantPanel() {
             <MethodB />
             <MethodC />
           </>
+        ) : tab === "fotos" ? (
+          <PhotoBankTab />
         ) : (
           <OrdersFeed />
         )}
@@ -152,7 +156,7 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-2 border-b-2 px-3 py-3 text-xs font-extrabold transition-colors sm:text-sm ${
+      className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-xs font-extrabold transition-colors sm:text-sm ${
         active
           ? "border-[#D7FF3E] text-white"
           : "border-transparent text-zinc-400 hover:text-zinc-200"

@@ -48,6 +48,13 @@ export const TIP_MARKETPLACE: HelpContent = {
   how: "Defina o estoque mínimo e clique para baixar a planilha pronta da Shopee ou Shein.",
 };
 
+/** Banco de Fotos por SKU / Reconhecimento ao Bipar */
+export const TIP_FOTOS: HelpContent = {
+  what: "biblioteca que liga cada código de barras ou SKU à foto oficial do modelo da roupa ou tênis.",
+  why: "acaba com a perda de tempo de ter que fotografar peça por peça toda vez que chega reposição — bipou o código, a foto certa já vai sozinha pra vitrine e marketplaces.",
+  how: "bipa o código na entrada do estoque para puxar a imagem salva ou vincule a foto do modelo uma única vez na lista abaixo.",
+};
+
 /** Página de canal (Shopee, Shein, Mercado Livre, Instagram/WhatsApp) */
 export function tipForChannel(name: string): HelpContent {
   return {

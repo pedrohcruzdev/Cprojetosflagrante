@@ -9,6 +9,7 @@ const ORIGIN_STYLES: Record<SyncOrigin, string> = {
   API: "border-sky-400/40 bg-sky-400/10 text-sky-300",
   Planilha: "border-violet-400/40 bg-violet-400/10 text-violet-300",
   Balcão: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300",
+  Bipe: "border-cyan-400/40 bg-cyan-400/10 text-cyan-300",
   Marketplace: "border-orange-400/40 bg-orange-400/10 text-orange-300",
   Sistema: "border-zinc-500/40 bg-zinc-500/10 text-zinc-300",
   Shopee: "border-[#EE4D2D]/40 bg-[#EE4D2D]/10 text-[#ffa07a]",

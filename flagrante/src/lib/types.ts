@@ -40,6 +40,7 @@ export type SyncOrigin =
   | "API"
   | "Planilha"
   | "Balcão"
+  | "Bipe"
   | "Marketplace"
   | "Sistema"
   | "Shopee"
@@ -125,7 +126,14 @@ export type StoreAction =
       origin: SyncOrigin;
       detail: string;
     }
-  | { type: "PRODUCT_ADD"; product: Product; detail: string }
+  | { type: "PRODUCT_ADD"; product: Product; detail: string; origin?: SyncOrigin }
+  | {
+      type: "PHOTO_SET";
+      /** SKU do modelo (normalizado em maiúsculas) */
+      sku: string;
+      image: string;
+      detail?: string;
+    }
   | {
       type: "IMPORT";
       rows: ImportRow[];

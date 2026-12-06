@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import type {
   ChannelId,
+  Order,
   OrderChannel,
   Product,
   StoreAction,
@@ -167,8 +168,24 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
       return { ...state, products, log: [entry, ...state.log] };
     }
     case "PRODUCT_ADD": {
-      const entry = logEntry("Balcão", 1, 0, action.detail);
+      const entry = logEntry(action.origin ?? "Balcão", 1, 0, action.detail);
       return { ...state, products: [action.product, ...state.products], log: [entry, ...state.log] };
+    }
+    case "PHOTO_SET": {
+      const key = action.sku.trim().toUpperCase();
+      const targets = state.products.filter((p) => p.sku.trim().toUpperCase() === key);
+      if (targets.length === 0) return state;
+      const products = state.products.map((p) =>
+        p.sku.trim().toUpperCase() === key ? { ...p, image: action.image } : p,
+      );
+      const entry = logEntry(
+        "Sistema",
+        targets.length,
+        0,
+        action.detail ??
+          `Banco de Fotos: foto do modelo ${key} trocada — ${targets.length} produto(s) atualizado(s) na vitrine e marketplaces`,
+      );
+      return { ...state, products, log: [entry, ...state.log] };
     }
     case "IMPORT": {
       const entry = logEntry(
@@ -310,6 +327,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignora dados corrompidos e usa a demonstração padrão
     }
+    // Hidratação a partir do localStorage precisa ser síncrona no mount para
+    // evitar mismatch de SSR — padrão intencional da demonstração.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setState(next);
     setHydrated(true);
   }, []);

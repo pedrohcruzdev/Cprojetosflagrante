@@ -53,6 +53,63 @@ export function placeholderImage(name: string): string {
 }
 
 /**
+ * Imagem reserva gerada automaticamente para SKU novo sem foto vinculada:
+ * iniciais do modelo em destaque + código do SKU — não trava a publicação.
+ */
+export function reserveImage(name: string, sku: string): string {
+  const initials =
+    name
+      .replace(/[^\p{L}\p{N} ]/gu, "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? "")
+      .join("") || sku.replace(/[^A-Z0-9]/gi, "").slice(0, 2).toUpperCase() || "FL";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="#e7e7e8"/><rect x="0" y="0" width="640" height="10" fill="#D7FF3E"/><text x="320" y="330" font-family="Arial, sans-serif" font-size="150" font-weight="bold" fill="#0a0a0a" text-anchor="middle">${initials}</text><text x="320" y="402" font-family="monospace" font-size="34" font-weight="bold" fill="#3f3f46" text-anchor="middle">${sku}</text><text x="320" y="470" font-family="Arial, sans-serif" font-size="24" fill="#737373" text-anchor="middle">FLAGRANTE • FOTO RESERVA</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/** Silhuetas simples usadas nas fotos padrão por categoria */
+const SILHOUETTE = {
+  camiseta:
+    "M62 34 L88 22 Q100 36 112 22 L138 34 L166 66 L146 92 L134 78 L134 172 Q100 180 66 172 L66 78 L54 92 L34 66 Z",
+  tenis: "M14 96 Q26 52 66 54 L92 56 Q112 58 128 68 Q146 78 168 84 Q186 88 186 100 L186 104 L14 104 Z",
+  pants: "M128 24 L168 24 L176 34 L172 176 L148 176 L144 96 L140 176 L116 176 L120 34 Z",
+  cap: "M50 104 Q50 40 105 40 Q160 40 160 104 L160 110 L50 110 Z",
+  brim: "M158 88 Q196 92 200 108 Q201 116 190 116 L158 116 Z",
+} as const;
+
+/**
+ * Foto padrão da categoria: ilustração vetorial pronta para uso enquanto
+ * a foto oficial do modelo ainda não foi tirada/vinculada.
+ */
+export function categoryDefaultImage(category: CategoryId): string {
+  const label = categoryLabel(category).toUpperCase();
+  let body = "";
+  if (category === "camisetas") {
+    body = `<g transform="translate(160,110) scale(1.6)"><path d="${SILHOUETTE.camiseta}" fill="#0a0a0a"/></g>`;
+  } else if (category === "tenis") {
+    body = `<g transform="translate(100,150) scale(2.2)"><path d="${SILHOUETTE.tenis}" fill="#0a0a0a"/><rect x="10" y="106" width="180" height="12" rx="6" fill="#0a0a0a"/><path d="M96 62 L112 70 M106 57 L122 65 M116 52 L132 60" stroke="#e7e7e8" stroke-width="4" stroke-linecap="round"/></g>`;
+  } else if (category === "conjuntos") {
+    body = `<g transform="translate(30,130) scale(1.05)"><path d="${SILHOUETTE.camiseta}" fill="#0a0a0a"/></g><g transform="translate(300,120) scale(1.35)"><path d="${SILHOUETTE.pants}" fill="#0a0a0a"/></g>`;
+  } else {
+    body = `<g transform="translate(120,150) scale(2.1)"><path d="${SILHOUETTE.cap}" fill="#0a0a0a"/><path d="${SILHOUETTE.brim}" fill="#0a0a0a"/><circle cx="105" cy="40" r="6" fill="#D7FF3E"/></g>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="#f1f1f1"/>${body}<text x="320" y="540" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#737373" text-anchor="middle">FLAGRANTE • ${label}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/** Tenta adivinhar a categoria pelo prefixo do SKU (CAM-001 → camisetas) */
+export function guessCategoryFromSku(sku: string): CategoryId | null {
+  const s = sku.toUpperCase();
+  if (/CAM|TSHIRT|TEE|BLUS/.test(s)) return "camisetas";
+  if (/TEN|SNKR|SNEAK|CALC|SHOE/.test(s)) return "tenis";
+  if (/CON|KIT|MOLET|BEGIN/.test(s)) return "conjuntos";
+  if (/BON|CAP|ACC|ACESS/.test(s)) return "bones";
+  return null;
+}
+
+/**
  * Catálogo de demonstração: 6 produtos com grades variadas.
  * Inclui 1 item com 1 unidade (TEN-002) e 1 item esgotado (CON-001).
  * Recebe `now` como parâmetro para não chamar Date.now() durante o pré-render.

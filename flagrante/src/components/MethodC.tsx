@@ -8,6 +8,7 @@ import { CATEGORIES, makeId, placeholderImage } from "@/lib/data";
 import type { CategoryId, Product } from "@/lib/types";
 import { HelpCard } from "./HelpCard";
 import { TIP_BALCAO } from "@/lib/tips-content";
+import { SkuScanEntry } from "./SkuScan";
 import { MinusIcon, PlusIcon, SearchIcon, CartIcon, BoltIcon } from "./icons";
 
 export function MethodC() {
@@ -68,6 +69,9 @@ export function MethodC() {
       </header>
 
       <HelpCard className="mb-4" {...TIP_BALCAO} />
+
+      {/* Entrada rápida por bipe / SKU — reconhecimento automático no Banco de Fotos */}
+      <SkuScanEntry className="mb-4" />
 
       <div className="relative mb-4">
         <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
