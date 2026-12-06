@@ -10,6 +10,7 @@ import {
   BoltIcon,
   InstagramIcon,
   LightbulbIcon,
+  PercentIcon,
 } from "./icons";
 
 export type PageId =
@@ -37,8 +38,8 @@ const NAV_ITEMS: NavItem[] = [
   { id: "shein", label: "Shein", shortLabel: "Shein", icon: <TagIcon className="h-3.5 w-3.5 shrink-0" />, dot: "bg-white" },
   { id: "ml", label: "Mercado Livre", shortLabel: "Mercado Livre", icon: <BoltIcon className="h-3.5 w-3.5 shrink-0" />, dot: "bg-[#FFE600]" },
   { id: "instagram", label: "Instagram / WhatsApp Shop", shortLabel: "Insta / Whats", icon: <InstagramIcon className="h-3.5 w-3.5 shrink-0" />, dot: "bg-[#E1306C]" },
-  { id: "precos", label: "Preços & Margem", shortLabel: "Preços & Margem", icon: <DashboardIcon className="h-3.5 w-3.5 shrink-0" /> },
-  { id: "promocoes", label: "Poucas Unidades & Promoções", shortLabel: "Promoções", icon: <BoltIcon className="h-3.5 w-3.5 shrink-0" /> },
+  { id: "precos", label: "Taxas & Preços por Plataforma", shortLabel: "Taxas & Preços", icon: <PercentIcon className="h-3.5 w-3.5 shrink-0" /> },
+  { id: "promocoes", label: "Promoção Unificada & Poucas Unidades", shortLabel: "Promoções", icon: <BoltIcon className="h-3.5 w-3.5 shrink-0" /> },
 ];
 
 interface NavBarProps {

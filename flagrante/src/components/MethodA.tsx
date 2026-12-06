@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
-import { brl, totalStock } from "@/lib/format";
+
 import { HelpCard } from "./HelpCard";
 import { TIP_API } from "@/lib/tips-content";
 import { CheckIcon, CopyIcon, BoltIcon, LinkIcon, KeyIcon } from "./icons";

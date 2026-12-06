@@ -8,7 +8,7 @@ import { SyncLog } from "./SyncLog";
 import { HelpCard } from "./HelpCard";
 import { TIP_PEDIDOS } from "@/lib/tips-content";
 import { randomAvailableVariant } from "@/lib/format";
-import type { Order, OrderChannel, OrderStatus } from "@/lib/types";
+import type { OrderChannel, OrderStatus } from "@/lib/types";
 import { BoltIcon } from "./icons";
 
 const SIM_BUTTONS: { channel: OrderChannel; label: string; cls: string }[] = [

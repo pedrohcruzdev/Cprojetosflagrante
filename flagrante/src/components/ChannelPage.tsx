@@ -7,11 +7,22 @@ import { OrderList } from "./OrderList";
 import { HelpCard } from "./HelpCard";
 import type { PageId } from "./NavBar";
 import { channelConfig, categoryLabel } from "@/lib/data";
-import { brl, channelPriceOf, randomAvailableVariant } from "@/lib/format";
-import { downloadCsv, exportFilename, shopeeCsv, sheinCsv, mlCsv, instaCsv } from "@/lib/csv";
-import type { ExportVariant } from "@/lib/csv";
+import {
+  brl,
+  channelModeOf,
+  channelNetOf,
+  channelPctOf,
+  channelPriceOf,
+  channelPromoPriceOf,
+  channelSellingPriceOf,
+  promoDiscountPctOf,
+  randomAvailableVariant,
+  totalStock,
+} from "@/lib/format";
+import { downloadCsv, exportFilename, shopeeCsv, sheinCsv, mlCsv, instaCsv, promoCsv, promoFilename } from "@/lib/csv";
+import type { ExportVariant, PromoExportRow } from "@/lib/csv";
 import type { ChannelId, OrderChannel, OrderStatus } from "@/lib/types";
-import { TIP_SHOPEE, TIP_SHEIN, TIP_ML, TIP_INSTAGRAM } from "@/lib/tips-content";
+import { TIP_SHOPEE, TIP_SHEIN, TIP_ML, TIP_INSTAGRAM, tipPromoCanal } from "@/lib/tips-content";
 import type { HelpContent } from "./HelpCard";
 import { DownloadIcon, BoltIcon, RefreshIcon, StoreIcon, WhatsAppIcon, InstagramIcon } from "./icons";
 
@@ -33,28 +44,67 @@ export function ChannelPage({ channel, onNavigate }: ChannelPageProps) {
   const { push } = useToast();
   const cfg = channelConfig(channel);
   const tip = TIP_BY_CHANNEL[channel];
+  const pct = channelPctOf(settings, channel);
+  const mode = channelModeOf(settings, channel);
 
   const [minStock, setMinStock] = useState(settings.marketplaceMinStock);
 
   const variants = useMemo(
     () =>
-      products.flatMap((p) =>
-        Object.entries(p.stock).map(([size, qty]) => ({
+      products.flatMap((p) => {
+        const selling = channelSellingPriceOf(p, channel, pct, mode);
+        return Object.entries(p.stock).map(([size, qty]) => ({
           sku: p.sku,
           name: p.name,
           category: categoryLabel(p.category),
           size,
-          price: channelPriceOf(p, channel, cfg.feePct),
+          price: selling.price,
+          original: selling.original,
+          onPromo: selling.onPromo,
           qty,
-        })),
-      ),
-    [products, channel, cfg.feePct],
+        }));
+      }),
+    [products, channel, pct, mode],
   );
 
   const apto = variants.filter((v) => v.qty >= minStock);
   const belowMin = variants.filter((v) => v.qty > 0 && v.qty < minStock);
   const soldOut = variants.filter((v) => v.qty === 0);
   const channelOrders = orders.filter((o) => o.channel === orderChannelOf(channel));
+
+  /** Produtos com a Promoção Unificada ativa e com estoque — prontos para sincronizar/exportar */
+  const promoProducts = products.filter((p) => p.promo?.active && p.promo.price > 0 && totalStock(p) > 0);
+
+  const exportPromoCsv = () => {
+    const rows: PromoExportRow[] = promoProducts.flatMap((p) => {
+      const origCanal = channelPriceOf(p, channel, pct, mode);
+      const promoCanal = channelPromoPriceOf(p, channel, pct, mode) ?? origCanal;
+      const net = channelNetOf(promoCanal, p.promo!.price, pct, mode);
+      return Object.entries(p.stock)
+        .filter(([, qty]) => qty > 0)
+        .map(([size, qty]) => ({
+          sku: p.sku,
+          name: p.name,
+          size,
+          original: origCanal,
+          promo: promoCanal,
+          discountPct: promoDiscountPctOf(p),
+          qty,
+          net,
+        }));
+    });
+    downloadCsv(promoFilename(channel), promoCsv(cfg.name, rows));
+    dispatch({
+      type: "LOG_ADD",
+      entry: {
+        origin: channel === "instagram" ? "Instagram" : channelOriginLabel(channel),
+        updated: rows.length,
+        paused: 0,
+        detail: `Planilha de promoções ${cfg.name} gerada: ${rows.length} variante(s) com preço promocional protegido por margem`,
+      },
+    });
+    push(`Planilha de promoções ${cfg.name} gerada com ${rows.length} variante(s) — pronta para subir no portal`);
+  };
 
   const setMin = (n: number) => setMinStock(Math.max(1, Math.min(50, n || 1)));
 
@@ -170,10 +220,11 @@ export function ChannelPage({ channel, onNavigate }: ChannelPageProps) {
           </div>
 
           {/* KPIs do canal */}
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 sm:gap-3">
             <Kpi value={apto.length} label="Anúncios ativos" />
             <Kpi value={belowMin.length} label="Abaixo do mínimo" warn={belowMin.length > 0} />
             <Kpi value={soldOut.length} label="Esgotados (pausados)" warn={soldOut.length > 0} />
+            <Kpi value={promoProducts.length} label="Em promoção agora" />
             <Kpi value={channelOrders.length} label={`Pedidos no ${cfg.name === "Instagram / WhatsApp" ? "canal" : cfg.name}`} />
           </div>
         </div>
@@ -253,7 +304,19 @@ export function ChannelPage({ channel, onNavigate }: ChannelPageProps) {
                       <td className="max-w-[240px] truncate px-3 py-2">{v.name}</td>
                       <td className="px-3 py-2 font-bold">{v.size}</td>
                       <td className="px-3 py-2">{v.qty} un.</td>
-                      <td className="px-3 py-2">{brl(v.price)}</td>
+                      <td className="px-3 py-2">
+                        {v.onPromo ? (
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-zinc-500 line-through">{brl(v.original)}</span>
+                            <b className="text-[#D7FF3E]">{brl(v.price)}</b>
+                            <span className="rounded-full bg-red-500/20 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-red-300">
+                              promo
+                            </span>
+                          </span>
+                        ) : (
+                          brl(v.price)
+                        )}
+                      </td>
                       <td className="px-3 py-2">
                         <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${statusCls}`}>
                           {status}
@@ -266,10 +329,100 @@ export function ChannelPage({ channel, onNavigate }: ChannelPageProps) {
             </table>
           </div>
           <p className="mt-2 text-[11px] text-zinc-500">
-            Preço do canal calculado a partir da vitrine com taxa média de {cfg.feePct}% — ajuste manual e
-            automático na página <b className="text-zinc-300">Preços &amp; Margem</b>. Variantes abaixo do mínimo
-            ficam pausadas para não anunciar peça única de balcão; esgotadas saem do arquivo automaticamente.
+            Preço do canal calculado a partir do Preço Base da Loja com {pct}% no modo {mode === "acrescentar" ? "acrescentar" : "compensar"} —
+            ajuste fino na página <b className="text-zinc-300">Taxas &amp; Preços por Plataforma</b>. Quando a Promoção
+            Unificada está ativa, o preço promocional protegido entra no lugar automaticamente. Variantes abaixo do
+            mínimo ficam pausadas para não anunciar peça única de balcão; esgotadas saem do arquivo automaticamente.
           </p>
+        </section>
+
+        {/* Promoções da Plataforma — só o que está em promoção neste canal */}
+        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5">
+          <h3 className="mb-1 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide text-white">
+            <BoltIcon className="h-4 w-4 text-[#D7FF3E]" />
+            Promoções da Plataforma
+          </h3>
+          <p className="mb-2 text-xs text-zinc-400">
+            Lista apenas os itens com promoção unificada ativa neste canal, já com o preço promocional corrigido
+            pela taxa — prontos para sincronizar e exportar.
+          </p>
+          <HelpCard {...tipPromoCanal(cfg.name)} className="mb-3" />
+
+          {promoProducts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-zinc-700 px-4 py-6 text-center">
+              <p className="text-sm text-zinc-500">Nenhuma promoção ativa neste canal agora.</p>
+              <button
+                onClick={() => onNavigate("promocoes")}
+                className="mt-2 text-xs font-extrabold text-[#D7FF3E] underline-offset-2 hover:underline"
+              >
+                Ativar promoção na página Promoção Unificada →
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto rounded-xl border border-zinc-800">
+                <table className="w-full min-w-[560px] text-left text-xs">
+                  <thead className="bg-zinc-800 text-zinc-300">
+                    <tr>
+                      <th className="px-3 py-2 font-bold">Produto</th>
+                      <th className="px-3 py-2 font-bold">Estoque</th>
+                      <th className="px-3 py-2 font-bold">Preço Original</th>
+                      <th className="px-3 py-2 font-bold">Preço Promocional</th>
+                      <th className="px-3 py-2 font-bold">Líquido após taxa</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {promoProducts.map((p) => {
+                      const origCanal = channelPriceOf(p, channel, pct, mode);
+                      const promoCanal = channelPromoPriceOf(p, channel, pct, mode) ?? origCanal;
+                      const net = channelNetOf(promoCanal, p.promo!.price, pct, mode);
+                      const protegido = net >= p.promo!.price - 0.01;
+                      return (
+                        <tr key={p.id} className="border-t border-zinc-800/80 text-zinc-200">
+                          <td className="max-w-[220px] truncate px-3 py-2">
+                            {p.name}
+                            <span className="ml-1.5 font-mono text-[10px] text-zinc-500">{p.sku}</span>
+                          </td>
+                          <td className="px-3 py-2">{totalStock(p)} un.</td>
+                          <td className="px-3 py-2">
+                            <span className="text-zinc-500 line-through">{brl(origCanal)}</span>
+                          </td>
+                          <td className="px-3 py-2">
+                            <b className="text-[#D7FF3E]">{brl(promoCanal)}</b>
+                            <span className="ml-1.5 rounded-full bg-red-500/20 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-red-300">
+                              −{promoDiscountPctOf(p)}%
+                            </span>
+                          </td>
+                          <td className="px-3 py-2">
+                            {brl(net)}{" "}
+                            <span
+                              className={`ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
+                                protegido ? "bg-emerald-500/15 text-emerald-400" : "bg-amber-500/15 text-amber-300"
+                              }`}
+                            >
+                              {protegido ? "margem protegida" : "abaixo da loja"}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] text-zinc-500">
+                  Desligou na loja ou zerou o estoque? A promoção sai deste canal automaticamente — a lista é ao vivo.
+                </p>
+                <button
+                  onClick={exportPromoCsv}
+                  className="flex items-center gap-2 rounded-xl border border-[#D7FF3E]/50 bg-[#D7FF3E]/10 px-4 py-2 text-xs font-extrabold text-[#D7FF3E] transition-all hover:brightness-110 active:scale-[0.98]"
+                >
+                  <DownloadIcon className="h-4 w-4" />
+                  Exportar Promoções {cfg.name} (.CSV)
+                </button>
+              </div>
+            </>
+          )}
         </section>
 
         {/* Simulador e fila do canal */}
@@ -302,12 +455,12 @@ export function ChannelPage({ channel, onNavigate }: ChannelPageProps) {
         </section>
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 text-xs text-zinc-400">
-          <span>Quer ajustar preços e taxas deste canal?</span>
+          <span>Quer ajustar taxas, preços e arredondamento deste canal?</span>
           <button
             onClick={() => onNavigate("precos")}
             className="font-extrabold text-[#D7FF3E] underline-offset-2 hover:underline"
           >
-            Ir para Preços &amp; Margem →
+            Ir para Taxas &amp; Preços por Plataforma →
           </button>
         </div>
       </main>

@@ -23,7 +23,7 @@ import type {
 import {
   INSTAGRAM_DEMO_URL,
   WHATSAPP_DEMO_NUMBER,
-  channelConfig,
+  CHANNELS,
   makeId,
   placeholderImage,
   randomCredentials,
@@ -31,13 +31,25 @@ import {
   seedOrders,
   seedProducts,
 } from "./data";
-import { channelPriceOf, vitrinePriceOf } from "./format";
+import { brl, channelPriceOf, channelPromoPriceOf, promoDiscountPctOf, round2, vitrinePriceOf } from "./format";
 
 const STORAGE_KEY = "flagrante.store.v2";
+
+/** % de taxa padrão por canal (editável na aba Taxas & Preços por Plataforma) */
+const DEFAULT_CHANNEL_PCT = Object.fromEntries(
+  CHANNELS.map((c) => [c.id, c.feePct]),
+) as Record<ChannelId, number>;
+
+/** Modo de cálculo padrão: acrescentar % sobre o preço da loja */
+const DEFAULT_CHANNEL_MODE = Object.fromEntries(
+  CHANNELS.map((c) => [c.id, "acrescentar"]),
+) as Record<ChannelId, "acrescentar">;
 
 const DEFAULT_SETTINGS: Settings = {
   hideSoldOut: true,
   marketplaceMinStock: 3,
+  channelPct: DEFAULT_CHANNEL_PCT,
+  channelMode: DEFAULT_CHANNEL_MODE,
   whatsappNumber: WHATSAPP_DEMO_NUMBER,
   instagramUrl: INSTAGRAM_DEMO_URL,
   lowStockThreshold: 2,
@@ -63,7 +75,13 @@ function normalizeProduct(p: Product): Product {
   return {
     ...p,
     channelPrices: p.channelPrices ?? {},
-    promo: p.promo?.active ? p.promo : undefined,
+    promo: p.promo?.active
+      ? {
+          ...p.promo,
+          kind: p.promo.kind ?? "price",
+          value: p.promo.value ?? p.promo.price,
+        }
+      : undefined,
   };
 }
 
@@ -209,15 +227,19 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
       const products = state.products.map((p) =>
         p.id === target.id ? { ...p, stock: { ...p.stock, [action.size]: next } } : p,
       );
-      const price =
-        action.channel === "Balcão"
-          ? vitrinePriceOf(target)
-          : action.channel === "Instagram"
-            ? (target.channelPrices?.instagram ?? vitrinePriceOf(target))
-            : channelPriceOf(target, CHANNEL_ID_OF_ORDER[action.channel], channelConfig(CHANNEL_ID_OF_ORDER[action.channel]).feePct);
+      let price: number;
+      if (action.channel === "Balcão") {
+        price = vitrinePriceOf(target);
+      } else {
+        const chId = CHANNEL_ID_OF_ORDER[action.channel];
+        const pct = state.settings.channelPct?.[chId] ?? 0;
+        const mode = state.settings.channelMode?.[chId] ?? "acrescentar";
+        const promoPrice = channelPromoPriceOf(target, chId, pct, mode);
+        price = promoPrice ?? channelPriceOf(target, chId, pct, mode);
+      }
       const note =
         next === 0
-          ? "esgotou — ocultado/pausado em todas as plataformas"
+          ? "esgotou — promoção encerrada e anúncios ocultos/pausados em todas as plataformas"
           : "estoque atualizado em todos os canais";
       const order: Order = {
         id: makeId("ped"),
@@ -264,22 +286,36 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
     }
     case "PROMO_SET": {
       const target = state.products.find((p) => p.id === action.productId);
-      const products = state.products.map((p) => {
+      const products: Product[] = state.products.map((p) => {
         if (p.id !== action.productId) return p;
         if (!action.active) {
           const { promo, ...rest } = p;
           void promo;
           return rest;
         }
-        return { ...p, promo: { active: true, price: action.price ?? p.price } };
+        const kind = action.kind ?? "price";
+        const rawValue =
+          action.value ??
+          (action.price ?? (kind === "percent" ? state.settings.promoDiscountPct : p.price));
+        const promoPrice =
+          kind === "percent"
+            ? round2(p.price * (1 - Math.max(0, Math.min(90, rawValue)) / 100))
+            : Math.max(0.1, rawValue);
+        return {
+          ...p,
+          promo: { active: true, price: Math.max(0.1, promoPrice), kind, value: rawValue },
+        };
       });
+      const activated = products.find((p) => p.id === action.productId);
       const entry = logEntry(
         "Sistema",
         action.active ? 1 : 0,
         0,
         action.active
-          ? `Promoção de queima ativada na vitrine: ${target?.sku ?? "produto"} — preço ${action.price ?? ""}`
-          : `Promoção desativada: ${target?.sku ?? "produto"}`,
+          ? `Promoção unificada ativada: ${target?.sku ?? "produto"} — loja ${brl(
+              activated?.promo?.price ?? 0,
+            )} (−${promoDiscountPctOf(activated ?? { price: 1, promo: undefined })}%) replicada em Shopee, Shein, Mercado Livre e Instagram com proteção de margem`
+          : `Promoção unificada desativada: ${target?.sku ?? "produto"} — preço de tabela restaurado em todos os canais`,
       );
       return { ...state, products, log: [entry, ...state.log] };
     }
@@ -315,12 +351,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         const parsed = JSON.parse(raw) as StoreState;
         if (parsed && Array.isArray(parsed.products)) {
+          const s = parsed.settings ?? {};
           next = {
             ...initialState(),
             ...parsed,
             products: parsed.products.map(normalizeProduct),
             orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-            settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
+            settings: {
+              ...DEFAULT_SETTINGS,
+              ...s,
+              channelPct: { ...DEFAULT_CHANNEL_PCT, ...(s.channelPct ?? {}) },
+              channelMode: { ...DEFAULT_CHANNEL_MODE, ...(s.channelMode ?? {}) },
+            },
           };
         }
       }

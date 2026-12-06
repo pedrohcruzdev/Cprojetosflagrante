@@ -87,9 +87,32 @@ export const TIP_PRECOS: HelpContent = {
   how: "Edite o preço padrão e, se quiser, digite um preço manual no canal (ou deixe o ajuste automático pela taxa).",
 };
 
-/** Poucas Unidades & Promoções */
+/** Poucas Unidades & Promoções (fila de queima rápida) */
 export const TIP_PROMOCOES: HelpContent = {
   what: "Lista automática de tudo que está acabando no estoque, com queima de estoque em um clique.",
   why: "Transforma as últimas unidades em dinheiro rápido e tira o anúncio velho do ar antes de virar dor de cabeça.",
   how: "Ajuste o limite de unidades, clique em Ativar Preço Promocional e dispare a mensagem pronta no WhatsApp ou copie para os Stories.",
 };
+
+/** Taxas & Preços por Plataforma */
+export const TIP_TAXAS_PLATAFORMA: HelpContent = {
+  what: "Configuração de taxas por plataforma e gerador de preço de cada canal a partir do Preço Base da Loja.",
+  why: "Você define o preço da loja uma única vez e Shopee, Shein e Mercado Livre saem com a taxa certa — sem planilha paralela e sem perder margem.",
+  how: "Ajuste o % e o modo de cálculo de cada canal, confira a tabela comparativa e use Arredondar ou preço manual só onde quiser.",
+};
+
+/** Promoção Unificada com Proteção de Margem */
+export const TIP_PROMO_UNIFICADA: HelpContent = {
+  what: "Um clique liga a promoção na loja e replica o desconto em Shopee, Shein, Mercado Livre e Instagram com proteção de margem.",
+  why: "Evita o desconto que derruba a margem depois da taxa do canal — cada plataforma sai com o preço corrigido, e desligar na loja (ou esgotar) apaga de todos os canais.",
+  how: "Escolha % ou preço promocional, clique em Ativar e acompanhe os preços lado a lado; exporte a planilha de promoções dentro de cada canal.",
+};
+
+/** Bloco Promoções da Plataforma (dentro de cada canal) */
+export function tipPromoCanal(name: string): HelpContent {
+  return {
+    what: `Lista só do que está em promoção unificada no ${name} agora, com o preço promocional já corrigido pela taxa do canal.`,
+    why: "Você exporta e sincroniza somente as ofertas vigentes, sem risco de anunciar desconto que apaga sua margem depois da comissão.",
+    how: "Ative a promoção na página Promoção Unificada; aqui você confere o preço do canal e exporta a planilha pronta. Desligou na loja ou esgotou? Sai da lista sozinho.",
+  };
+}

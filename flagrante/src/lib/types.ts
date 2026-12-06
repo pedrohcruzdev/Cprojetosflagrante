@@ -1,6 +1,14 @@
 /** Canais de venda — cada um com página/painel exclusivo na plataforma */
 export type ChannelId = "shopee" | "shein" | "ml" | "instagram";
 
+/**
+ * Como o preço do canal é calculado a partir do Preço Base da Loja:
+ * - "acrescentar": soma a % configurada sobre o preço da loja (a taxa incide sobre o preço da loja);
+ * - "compensar": sobe o preço para absorver a taxa cobrada sobre o valor final do canal,
+ *   mantendo o valor líquido igual ao preço da loja.
+ */
+export type ChannelMode = "acrescentar" | "compensar";
+
 /** Canal por onde o pedido entrou (nomes de exibição) */
 export type OrderChannel = "Shopee" | "Shein" | "Mercado Livre" | "Instagram" | "Balcão";
 
@@ -17,6 +25,10 @@ export interface Promo {
   active: boolean;
   /** preço promocional aplicado na Vitrine/Balcão */
   price: number;
+  /** como o lojista definiu a promoção: "percent" = % de desconto • "price" = preço promocional fixo */
+  kind: "percent" | "price";
+  /** valor configurado: % de desconto (kind=percent) ou preço promocional (kind=price) */
+  value: number;
 }
 
 export interface Product {
@@ -79,6 +91,10 @@ export interface Settings {
   hideSoldOut: boolean;
   /** estoque mínimo por variante para publicar em marketplace */
   marketplaceMinStock: number;
+  /** % da plataforma/canal usado no cálculo do preço a partir do Preço Base da Loja */
+  channelPct: Record<ChannelId, number>;
+  /** modo de cálculo de cada canal: acrescentar % ou compensar a taxa (manter líquido da loja) */
+  channelMode: Record<ChannelId, ChannelMode>;
   /** número do WhatsApp da loja em formato internacional, ex: 5562999990000 */
   whatsappNumber: string;
   /** URL do perfil oficial do Instagram da loja */
@@ -149,7 +165,17 @@ export type StoreAction =
   | { type: "ORDER_STATUS"; orderId: string; status: OrderStatus }
   | { type: "PRICE_SET"; productId: string; price: number }
   | { type: "CHANNEL_PRICE_SET"; productId: string; channel: ChannelId; value: number | null }
-  | { type: "PROMO_SET"; productId: string; active: boolean; price?: number }
+  | {
+      type: "PROMO_SET";
+      productId: string;
+      active: boolean;
+      /** preço promocional direto (compatibilidade) */
+      price?: number;
+      /** como a promoção foi definida: % de desconto ou preço promocional fixo */
+      kind?: "percent" | "price";
+      /** valor configurado: % de desconto (kind=percent) ou preço (kind=price) */
+      value?: number;
+    }
   | { type: "SETTINGS_SET"; settings: Partial<Settings> }
   | { type: "LOG_ADD"; entry: Omit<SyncLogEntry, "id" | "time"> }
   | { type: "LOG_CLEAR" }

@@ -1,4 +1,4 @@
-import type { CategoryId, ChannelId, Product, Promo } from "./types";
+import type { CategoryId, ChannelId, ChannelMode, Product, Promo, Settings } from "./types";
 
 export function brl(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
@@ -18,17 +18,111 @@ export function vitrinePriceOf(p: Pick<Product, "price" | "promo">): number {
 }
 
 /**
- * Preço de venda no canal: manual (se o lojista definiu) ou automático,
- * compensando a taxa de comissão do canal sobre o preço padrão.
+ * Multiplicador que o canal aplica sobre o valor de referência da loja:
+ * - acrescentar: base × (1 + %/100) — a taxa incide sobre o preço da loja;
+ * - compensar: base ÷ (1 − %/100) — absorve a taxa cobrada sobre o valor final do canal.
+ */
+export function channelMultiplier(pct: number, mode: ChannelMode): number {
+  if (mode === "compensar") return pct >= 100 ? 1 : 1 / (1 - pct / 100);
+  return 1 + pct / 100;
+}
+
+/** % e modo configurados para um canal (com fallback para os valores padrão) */
+export function channelPctOf(settings: Pick<Settings, "channelPct">, channel: ChannelId): number {
+  const v = settings.channelPct?.[channel];
+  return typeof v === "number" && v >= 0 ? v : 0;
+}
+
+export function channelModeOf(settings: Pick<Settings, "channelMode">, channel: ChannelId): ChannelMode {
+  return settings.channelMode?.[channel] === "compensar" ? "compensar" : "acrescentar";
+}
+
+/**
+ * Preço de tabela no canal: manual (se o lojista definiu para arredondar/ajustar) ou
+ * calculado automaticamente a partir do Preço Base da Loja com o % e modo do canal.
  */
 export function channelPriceOf(
   p: Pick<Product, "price" | "channelPrices">,
   channel: ChannelId,
-  feePct: number,
+  pct: number,
+  mode: ChannelMode = "acrescentar",
 ): number {
   const manual = p.channelPrices?.[channel];
   if (typeof manual === "number" && manual > 0) return manual;
-  return round2(p.price * (1 + feePct / 100));
+  return round2(p.price * channelMultiplier(pct, mode));
+}
+
+/**
+ * Preço promocional do canal com PROTEÇÃO DE MARGEM: replica a promoção ativada na
+ * loja aplicando o %/modo de cada canal, para o líquido após a taxa não ficar abaixo
+ * do que a loja recebe. Retorna null quando não há promoção ativa na loja.
+ */
+export function channelPromoPriceOf(
+  p: Pick<Product, "price" | "channelPrices" | "promo">,
+  channel: ChannelId,
+  pct: number,
+  mode: ChannelMode = "acrescentar",
+): number | null {
+  const promo: Promo | undefined = p.promo;
+  if (!promo || !promo.active || !(promo.price > 0) || !(p.price > 0)) return null;
+  const storePromo = promo.price;
+  const manual = p.channelPrices?.[channel];
+  if (typeof manual === "number" && manual > 0) {
+    // preço manual do canal: aplica o mesmo desconto proporcional praticado na loja
+    return round2(manual * (storePromo / p.price));
+  }
+  return round2(storePromo * channelMultiplier(pct, mode));
+}
+
+/**
+ * Valor líquido estimado no canal após a taxa:
+ * - compensar: taxa incide sobre o preço final do canal;
+ * - acrescentar: taxa incide sobre o valor de referência da loja (refPrice).
+ * refPrice = preço base da loja (sem promo) ou preço promocional da loja (com promo).
+ */
+export function channelNetOf(
+  canalPrice: number,
+  refPrice: number,
+  pct: number,
+  mode: ChannelMode = "acrescentar",
+): number {
+  if (mode === "compensar") return round2(canalPrice * (1 - pct / 100));
+  return round2(canalPrice - (refPrice * pct) / 100);
+}
+
+export interface ChannelSellingPrice {
+  /** preço praticado no canal agora (promocional quando há promo ativa) */
+  price: number;
+  /** preço de tabela do canal (sem promoção) */
+  original: number;
+  /** true quando está vendendo pelo preço promocional da promoção unificada */
+  onPromo: boolean;
+}
+
+/** Preço de venda do canal neste momento: promo unificada ativa → preço promocional protegido */
+export function channelSellingPriceOf(
+  p: Pick<Product, "price" | "channelPrices" | "promo">,
+  channel: ChannelId,
+  pct: number,
+  mode: ChannelMode = "acrescentar",
+): ChannelSellingPrice {
+  const original = channelPriceOf(p, channel, pct, mode);
+  const promo = channelPromoPriceOf(p, channel, pct, mode);
+  if (promo != null) return { price: promo, original, onPromo: true };
+  return { price: original, original, onPromo: false };
+}
+
+/** Desconto % efetivo da promoção em relação ao preço base da loja */
+export function promoDiscountPctOf(p: Pick<Product, "price" | "promo">): number {
+  const promo = p.promo;
+  if (!promo || !promo.active || !(promo.price > 0) || !(p.price > 0)) return 0;
+  return Math.round((1 - promo.price / p.price) * 100);
+}
+
+/** Arredonda para cima até o charm price brasileiro terminado em ,90 (ajuste manual pontual) */
+export function nextCharm90(x: number): number {
+  if (!(x > 0)) return x;
+  return round2(Math.ceil(x - 0.9) + 0.9);
 }
 
 export function isManualChannelPrice(

@@ -16,16 +16,24 @@ const PAGES: PageId[] = ["vitrine", "painel", "shopee", "shein", "ml", "instagra
 function App() {
   const { hydrated } = useStore();
   const [page, setPage] = useState<PageId>("vitrine");
+  // Só escreve no storage depois que a página salva foi restaurada —
+  // evita a corrida do StrictMode (write antes do read) que resetava para "vitrine".
+  const [pageLoaded, setPageLoaded] = useState(false);
 
   useEffect(() => {
     const saved = window.localStorage.getItem("flagrante.page");
+    // Leitura do localStorage precisa ser síncrona no mount para não quebrar SSR —
+    // padrão intencional da demonstração (mesmo padrão do StoreProvider).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (saved && (PAGES as string[]).includes(saved)) setPage(saved as PageId);
+    setPageLoaded(true);
   }, []);
 
   useEffect(() => {
+    if (!pageLoaded) return;
     window.localStorage.setItem("flagrante.page", page);
     window.scrollTo({ top: 0 });
-  }, [page]);
+  }, [page, pageLoaded]);
 
   if (!hydrated) {
     return (

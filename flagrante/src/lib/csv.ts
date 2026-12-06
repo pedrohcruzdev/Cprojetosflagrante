@@ -1,4 +1,4 @@
-import { brl, dateFileStr, extractColor, normalizeSize } from "./format";
+import { dateFileStr, extractColor, normalizeSize } from "./format";
 
 /* ---------------- Parser universal de planilhas delimitadas ---------------- */
 
@@ -257,6 +257,50 @@ export function instaCsv(variants: ExportVariant[]): string {
     `${v.name} — tamanho ${v.size} — ${v.price.toFixed(2).replace(".", ",")} — peça nova, pronta entrega em Garavelo. Chama no WhatsApp da Flagrante pra reservar a sua!`,
   ]);
   return buildCsv(header, rows);
+}
+
+/** Planilha de promoções unificadas de um canal (pronta para sincronizar no portal) */
+export interface PromoExportRow {
+  sku: string;
+  name: string;
+  size: string;
+  original: number;
+  promo: number;
+  discountPct: number;
+  qty: number;
+  net: number;
+}
+
+export function promoCsv(channelLabel: string, rows: PromoExportRow[]): string {
+  const header = [
+    "SKU",
+    "Produto",
+    "Tamanho",
+    "Preço Original (R$)",
+    "Preço Promocional (R$)",
+    "Desconto (%)",
+    "Estoque",
+    "Líquido Estimado após Taxa (R$)",
+    "Canal",
+    "Status",
+  ];
+  const data = rows.map((r) => [
+    `${r.sku}-${normalizeSize(r.size).replace(/\s/g, "")}`,
+    `${r.name} (Tam. ${r.size})`,
+    normalizeSize(r.size),
+    r.original.toFixed(2).replace(".", ","),
+    r.promo.toFixed(2).replace(".", ","),
+    `${r.discountPct}%`,
+    r.qty,
+    r.net.toFixed(2).replace(".", ","),
+    channelLabel,
+    "PROMOCAO ATIVA",
+  ]);
+  return buildCsv(header, data);
+}
+
+export function promoFilename(channel: "shopee" | "shein" | "ml" | "instagram"): string {
+  return `flagrante-promocoes-${channel}-${dateFileStr()}.csv`;
 }
 
 /** Planilha-modelo para o lojista conferir o formato aceito */
