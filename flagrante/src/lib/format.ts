@@ -1,8 +1,56 @@
+import type { CategoryId, ChannelId, Product, Promo } from "./types";
+
 export function brl(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
   }).format(value);
+}
+
+export function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Preço praticado na Vitrine/Balcão: promocional se a queima estiver ativa */
+export function vitrinePriceOf(p: Pick<Product, "price" | "promo">): number {
+  const promo: Promo | undefined = p.promo;
+  return promo && promo.active && promo.price > 0 ? promo.price : p.price;
+}
+
+/**
+ * Preço de venda no canal: manual (se o lojista definiu) ou automático,
+ * compensando a taxa de comissão do canal sobre o preço padrão.
+ */
+export function channelPriceOf(
+  p: Pick<Product, "price" | "channelPrices">,
+  channel: ChannelId,
+  feePct: number,
+): number {
+  const manual = p.channelPrices?.[channel];
+  if (typeof manual === "number" && manual > 0) return manual;
+  return round2(p.price * (1 + feePct / 100));
+}
+
+export function isManualChannelPrice(
+  p: Pick<Product, "channelPrices">,
+  channel: ChannelId,
+): boolean {
+  const v = p.channelPrices?.[channel];
+  return typeof v === "number" && v > 0;
+}
+
+/** Variante disponível aleatória para o simulador de pedidos */
+export function randomAvailableVariant(
+  products: Pick<Product, "id" | "stock">[],
+): { productId: string; size: string } | null {
+  const pool: { productId: string; size: string }[] = [];
+  products.forEach((p) => {
+    Object.entries(p.stock).forEach(([size, qty]) => {
+      if (qty > 0) pool.push({ productId: p.id, size });
+    });
+  });
+  if (pool.length === 0) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 export function timeStr(t: number): string {
@@ -65,7 +113,7 @@ export function normalizeSize(raw: string): string {
 }
 
 /** Converte texto de categoria para id interno (matching tolerante) */
-export function normalizeCategory(raw: string): CategoryIdSafe {
+export function normalizeCategory(raw: string): CategoryId {
   const s = String(raw ?? "")
     .toLowerCase()
     .normalize("NFD")
@@ -76,8 +124,6 @@ export function normalizeCategory(raw: string): CategoryIdSafe {
   if (s.includes("bone") || s.includes("acessor") || s.includes("chapeu") || s.includes("cap")) return "bones";
   return "camisetas";
 }
-
-type CategoryIdSafe = "camisetas" | "tenis" | "conjuntos" | "bones";
 
 /** Cor aproximada extraída do nome (usada na exportação Shein) */
 export function extractColor(name: string): string {

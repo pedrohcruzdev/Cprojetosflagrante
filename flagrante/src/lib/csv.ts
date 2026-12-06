@@ -213,8 +213,50 @@ export function downloadCsv(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
-export function exportFilename(platform: "shopee" | "shein"): string {
+export function exportFilename(platform: "shopee" | "shein" | "ml" | "instagram"): string {
   return `flagrante-${platform}-${dateFileStr()}.csv`;
+}
+
+/** Planilha de upload em lote do Mercado Livre */
+export function mlCsv(variants: ExportVariant[]): string {
+  const header = [
+    "SKU",
+    "Título do Anúncio",
+    "Categoria",
+    "Preço (R$)",
+    "Estoque Disponível",
+    "Status",
+    "Descrição",
+  ];
+  const rows = variants.map((v) => [
+    `${v.sku}-${normalizeSize(v.size).replace(/\s/g, "")}`,
+    `${v.name} (Tam. ${v.size})`,
+    `Moda > ${v.category}`,
+    v.price.toFixed(2).replace(".", ","),
+    v.qty,
+    "ATIVO",
+    `${v.name} — peça nova, original, pronta entrega em Garavelo. Tamanho ${v.size}. Retirada no balcão ou envio.`,
+  ]);
+  return buildCsv(header, rows);
+}
+
+/** Lista de postagem para o Instagram / WhatsApp Shop (legenda pronta) */
+export function instaCsv(variants: ExportVariant[]): string {
+  const header = [
+    "Produto",
+    "Tamanho",
+    "Preço (R$)",
+    "Estoque",
+    "Legenda Sugerida para Post/Stories",
+  ];
+  const rows = variants.map((v) => [
+    v.name,
+    normalizeSize(v.size),
+    v.price.toFixed(2).replace(".", ","),
+    v.qty,
+    `${v.name} — tamanho ${v.size} — ${v.price.toFixed(2).replace(".", ",")} — peça nova, pronta entrega em Garavelo. Chama no WhatsApp da Flagrante pra reservar a sua!`,
+  ]);
+  return buildCsv(header, rows);
 }
 
 /** Planilha-modelo para o lojista conferir o formato aceito */

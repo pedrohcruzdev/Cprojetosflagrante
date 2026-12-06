@@ -47,3 +47,42 @@ export const TIP_MARKETPLACE: HelpContent = {
   why: "Filtra só o que tem grade/estoque firme e evita anunciar peça única de balcão que acaba rápido e gera cancelamento na Shopee/Shein.",
   how: "Defina o estoque mínimo e clique para baixar a planilha pronta da Shopee ou Shein.",
 };
+
+/** Página de canal (Shopee, Shein, Mercado Livre, Instagram/WhatsApp) */
+export function tipForChannel(name: string): HelpContent {
+  return {
+    what: `Painel exclusivo da operação ${name} da Flagrante, ligado ao mesmo estoque do balcão e da vitrine.`,
+    why: `A peça que acaba no balcão pausa o anúncio aqui sozinha — evita vender duas vezes a mesma peça e levar cancelamento e punição dentro do ${name}.`,
+    how: `Confira o status da conexão, exporte a planilha em lote para subir/atualizar anúncios e use o simulador de pedido para ver a baixa automática em todos os canais.`,
+  };
+}
+
+export const TIP_SHOPEE: HelpContent = tipForChannel("Shopee");
+export const TIP_SHEIN: HelpContent = tipForChannel("Shein");
+export const TIP_ML: HelpContent = tipForChannel("Mercado Livre");
+export const TIP_INSTAGRAM: HelpContent = {
+  what: "Painel de vendas diretas pelo Instagram e WhatsApp da Flagrante, com o mesmo estoque do balcão.",
+  why: "Toda resposta de Story ou mensagem já consulta o estoque real — você não promete uma peça que acabou de vender na Shopee.",
+  how: "Gere a lista de postagem com legenda pronta, publique no perfil e use o simulador de pedido quando fechar uma venda na mensagem.",
+};
+
+/** Pedidos & Feed Unificado (Painel Central) */
+export const TIP_PEDIDOS: HelpContent = {
+  what: "Fila de pedidos de todos os canais e o registro ao vivo de cada peça que sai.",
+  why: "Você vê de onde veio cada venda e confere, no mesmo segundo, o estoque caindo em todos os lugares — sem venda duplicada.",
+  how: "Simule um pedido de qualquer canal (ou registre a venda do balcão) e acompanhe o status até Entregue.",
+};
+
+/** Preços & Margem */
+export const TIP_PRECOS: HelpContent = {
+  what: "Tabela para definir e alterar na hora o preço de cada peça na vitrine/balcão e em cada canal.",
+  why: "Compensa as taxas da Shopee, Shein e Mercado Livre sem perder margem — e sem manter planilha paralela de preços.",
+  how: "Edite o preço padrão e, se quiser, digite um preço manual no canal (ou deixe o ajuste automático pela taxa).",
+};
+
+/** Poucas Unidades & Promoções */
+export const TIP_PROMOCOES: HelpContent = {
+  what: "Lista automática de tudo que está acabando no estoque, com queima de estoque em um clique.",
+  why: "Transforma as últimas unidades em dinheiro rápido e tira o anúncio velho do ar antes de virar dor de cabeça.",
+  how: "Ajuste o limite de unidades, clique em Ativar Preço Promocional e dispare a mensagem pronta no WhatsApp ou copie para os Stories.",
+};

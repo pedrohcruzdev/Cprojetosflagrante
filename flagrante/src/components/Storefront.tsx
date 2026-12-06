@@ -7,7 +7,8 @@ import { totalStock } from "@/lib/format";
 import { ProductCard } from "./ProductCard";
 import { HelpCard } from "./HelpCard";
 import { TIP_VITRINE } from "@/lib/tips-content";
-import { SearchIcon, MapPinIcon, ZapLiveIcon, WhatsAppIcon } from "./icons";
+import { buildGeneralWhatsAppUrl } from "@/lib/whatsapp";
+import { SearchIcon, MapPinIcon, ZapLiveIcon, WhatsAppIcon, InstagramIcon } from "./icons";
 
 export function Storefront() {
   const { state } = useStore();
@@ -18,13 +19,16 @@ export function Storefront() {
 
   const visibleProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return products.filter((p) => {
+    const filtered = products.filter((p) => {
       const total = totalStock(p);
       if (settings.hideSoldOut && total === 0) return false;
       if (category !== "todos" && p.category !== category) return false;
       if (!q) return true;
       return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
     });
+    // Destaque automático: peças em promoção/queima aparecem primeiro
+    const isPromo = (p: (typeof products)[number]) => !!p.promo?.active && p.promo.price > 0;
+    return [...filtered].sort((a, b) => Number(isPromo(b)) - Number(isPromo(a)));
   }, [products, query, category, settings.hideSoldOut]);
 
   const availablePieces = useMemo(
@@ -57,6 +61,26 @@ export function Storefront() {
             <MapPinIcon className="h-3.5 w-3.5" />
             {STORE_PLACE}
           </div>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+            <a
+              href={buildGeneralWhatsAppUrl(settings.whatsappNumber)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 rounded-full bg-[#25D366] px-5 py-2.5 text-xs font-extrabold text-white shadow transition-all hover:brightness-110 active:scale-[0.98]"
+            >
+              <WhatsAppIcon className="h-4 w-4" />
+              Falar no WhatsApp da Flagrante
+            </a>
+            <a
+              href={settings.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 rounded-full border-2 border-[#E1306C] bg-white px-5 py-2.5 text-xs font-extrabold text-[#E1306C] transition-all hover:bg-[#E1306C] hover:text-white active:scale-[0.98]"
+            >
+              <InstagramIcon className="h-4 w-4" />
+              Instagram oficial da loja
+            </a>
+          </div>
         </div>
       </header>
 
@@ -75,7 +99,7 @@ export function Storefront() {
       <HelpCard variant="light" className="mx-auto max-w-6xl px-4 pt-4" {...TIP_VITRINE} />
 
       {/* Busca e filtros */}
-      <div className="sticky top-0 z-40 mt-3 border-b border-neutral-200 bg-white/95 backdrop-blur">
+      <div className="sticky top-14 z-40 mt-3 border-b border-neutral-200 bg-white/95 backdrop-blur">
         <div className="mx-auto max-w-6xl px-4 py-3">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
@@ -133,9 +157,29 @@ export function Storefront() {
           <p className="text-xs">
             Roupas, calçados e acessórios de giro rápido • {STORE_PLACE}
           </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            <a
+              href={buildGeneralWhatsAppUrl(settings.whatsappNumber)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 rounded-full bg-[#25D366] px-5 py-2.5 text-xs font-extrabold text-white transition-all hover:brightness-110"
+            >
+              <WhatsAppIcon className="h-4 w-4" />
+              WhatsApp da Flagrante
+            </a>
+            <a
+              href={settings.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 rounded-full border-2 border-[#E1306C] px-5 py-2.5 text-xs font-extrabold text-[#ff8ab5] transition-all hover:bg-[#E1306C] hover:text-white"
+            >
+              <InstagramIcon className="h-4 w-4" />
+              Instagram oficial da loja
+            </a>
+          </div>
           <p className="flex items-center gap-1.5 text-[11px] text-zinc-500">
             <WhatsAppIcon className="h-3 w-3 text-[#25D366]" />
-            Pedidos direto pelo WhatsApp — o estoque aqui é o mesmo do balcão.
+            Pedidos direto pelo WhatsApp — o estoque aqui é o mesmo do balcão e dos marketplaces.
           </p>
         </div>
       </footer>

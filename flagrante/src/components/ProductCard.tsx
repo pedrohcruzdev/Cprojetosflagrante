@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import type { Product } from "@/lib/types";
-import { brl, totalStock } from "@/lib/format";
+import { brl, totalStock, vitrinePriceOf } from "@/lib/format";
 import { buildWhatsAppMessage, buildWhatsAppUrl } from "@/lib/whatsapp";
 import { WhatsAppIcon } from "./icons";
 
@@ -22,11 +22,15 @@ export function ProductCard({ product, whatsappNumber }: ProductCardProps) {
   const [selectedSize, setSelectedSize] = useState<string | null>(firstAvailable);
 
   const soldOut = total === 0;
-  const almostGone = total > 0 && total <= 2;
+  const promoActive = !!product.promo?.active && product.promo.price > 0;
+  const promoPrice = promoActive ? product.promo!.price : 0;
+  const promoPct = promoActive ? Math.round((1 - promoPrice / product.price) * 100) : 0;
+  const sellingPrice = vitrinePriceOf(product);
+  const almostGone = !promoActive && total > 0 && total <= 2;
 
   const handleWhatsApp = () => {
     const size = selectedSize ?? firstAvailable ?? "a combinar";
-    const text = buildWhatsAppMessage(product.name, size, product.price);
+    const text = buildWhatsAppMessage(product.name, size, sellingPrice);
     window.open(buildWhatsAppUrl(whatsappNumber, text), "_blank", "noopener,noreferrer");
   };
 
@@ -40,6 +44,15 @@ export function ProductCard({ product, whatsappNumber }: ProductCardProps) {
           loading="lazy"
           className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 ${soldOut ? "opacity-60 grayscale" : ""}`}
         />
+        {promoActive && !soldOut && (
+          <span className="absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-red-500 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+            <span className="relative flex h-1.5 w-1.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
+            </span>
+            Queima / Últimas unidades
+          </span>
+        )}
         {almostGone && !soldOut && (
           <span className="absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-[#D7FF3E] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-black shadow">
             <span className="relative flex h-1.5 w-1.5">
@@ -63,9 +76,17 @@ export function ProductCard({ product, whatsappNumber }: ProductCardProps) {
           <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug text-neutral-900">
             {product.name}
           </h3>
-          <p className="mt-1 text-base font-extrabold tracking-tight text-black">
-            {brl(product.price)}
-          </p>
+          {promoActive ? (
+            <p className="mt-1 flex flex-wrap items-baseline gap-1.5">
+              <span className="text-xs font-semibold text-neutral-400 line-through">{brl(product.price)}</span>
+              <span className="text-base font-extrabold tracking-tight text-red-600">{brl(promoPrice)}</span>
+              <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                -{promoPct}%
+              </span>
+            </p>
+          ) : (
+            <p className="mt-1 text-base font-extrabold tracking-tight text-black">{brl(product.price)}</p>
+          )}
         </div>
 
         <div className="mt-auto">

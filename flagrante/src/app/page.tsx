@@ -3,24 +3,29 @@
 import React, { useEffect, useState } from "react";
 import { StoreProvider, useStore } from "@/lib/store";
 import { TipsProvider } from "@/lib/tips";
-import { TopToggle, type ViewMode } from "@/components/TopToggle";
+import { NavBar, type PageId } from "@/components/NavBar";
 import { Storefront } from "@/components/Storefront";
 import { MerchantPanel } from "@/components/MerchantPanel";
+import { ChannelPage } from "@/components/ChannelPage";
+import { PricesPage } from "@/components/PricesPage";
+import { LowStockPage } from "@/components/LowStockPage";
 import { ToastProvider } from "@/components/toast";
+
+const PAGES: PageId[] = ["vitrine", "painel", "shopee", "shein", "ml", "instagram", "precos", "promocoes"];
 
 function App() {
   const { hydrated } = useStore();
-  const [view, setView] = useState<ViewMode>("vitrine");
+  const [page, setPage] = useState<PageId>("vitrine");
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("flagrante.view");
-    if (saved === "painel" || saved === "vitrine") setView(saved);
+    const saved = window.localStorage.getItem("flagrante.page");
+    if (saved && (PAGES as string[]).includes(saved)) setPage(saved as PageId);
   }, []);
 
   useEffect(() => {
-    window.localStorage.setItem("flagrante.view", view);
+    window.localStorage.setItem("flagrante.page", page);
     window.scrollTo({ top: 0 });
-  }, [view]);
+  }, [page]);
 
   if (!hydrated) {
     return (
@@ -33,8 +38,15 @@ function App() {
 
   return (
     <div className="relative">
-      <TopToggle view={view} onChange={setView} />
-      {view === "vitrine" ? <Storefront /> : <MerchantPanel />}
+      <NavBar page={page} onChange={setPage} />
+      {page === "vitrine" && <Storefront />}
+      {page === "painel" && <MerchantPanel />}
+      {page === "shopee" && <ChannelPage channel="shopee" onNavigate={setPage} />}
+      {page === "shein" && <ChannelPage channel="shein" onNavigate={setPage} />}
+      {page === "ml" && <ChannelPage channel="ml" onNavigate={setPage} />}
+      {page === "instagram" && <ChannelPage channel="instagram" onNavigate={setPage} />}
+      {page === "precos" && <PricesPage />}
+      {page === "promocoes" && <LowStockPage />}
     </div>
   );
 }

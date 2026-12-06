@@ -9,26 +9,45 @@ import React, {
   useState,
 } from "react";
 import type {
+  ChannelId,
+  OrderChannel,
   Product,
   StoreAction,
   StoreState,
   SyncLogEntry,
+  SyncOrigin,
   ImportRow,
+  Settings,
 } from "./types";
-import { makeId, placeholderImage, randomCredentials, seedLog, seedProducts } from "./data";
+import {
+  INSTAGRAM_DEMO_URL,
+  WHATSAPP_DEMO_NUMBER,
+  channelConfig,
+  makeId,
+  placeholderImage,
+  randomCredentials,
+  seedLog,
+  seedOrders,
+  seedProducts,
+} from "./data";
+import { channelPriceOf, vitrinePriceOf } from "./format";
 
-const STORAGE_KEY = "flagrante.store.v1";
+const STORAGE_KEY = "flagrante.store.v2";
 
-const DEFAULT_SETTINGS: StoreState["settings"] = {
+const DEFAULT_SETTINGS: Settings = {
   hideSoldOut: true,
   marketplaceMinStock: 3,
-  whatsappNumber: "5562999990000",
+  whatsappNumber: WHATSAPP_DEMO_NUMBER,
+  instagramUrl: INSTAGRAM_DEMO_URL,
+  lowStockThreshold: 2,
+  promoDiscountPct: 20,
 };
 
 /** Estado vazio e determinístico usado apenas na renderização inicial (pré-render). */
 function emptyState(): StoreState {
   return {
     products: [],
+    orders: [],
     log: [],
     settings: DEFAULT_SETTINGS,
     credentials: {
@@ -38,11 +57,21 @@ function emptyState(): StoreState {
   };
 }
 
+/** Normaliza produtos vindos de versões anteriores da demo */
+function normalizeProduct(p: Product): Product {
+  return {
+    ...p,
+    channelPrices: p.channelPrices ?? {},
+    promo: p.promo?.active ? p.promo : undefined,
+  };
+}
+
 /** Estado completo da demonstração — só é chamado no cliente (efeito/handler). */
 function initialState(): StoreState {
   const now = Date.now();
   return {
     products: seedProducts(now),
+    orders: seedOrders(now),
     log: seedLog(now),
     settings: DEFAULT_SETTINGS,
     credentials: randomCredentials(),
@@ -52,6 +81,17 @@ function initialState(): StoreState {
 function logEntry(origin: SyncLogEntry["origin"], updated: number, paused: number, detail: string): SyncLogEntry {
   return { id: makeId("log"), time: Date.now(), origin, updated, paused, detail };
 }
+
+function originOfChannel(channel: OrderChannel): SyncOrigin {
+  return channel;
+}
+
+const CHANNEL_ID_OF_ORDER: Record<Exclude<OrderChannel, "Balcão">, ChannelId> = {
+  Shopee: "shopee",
+  Shein: "shein",
+  "Mercado Livre": "ml",
+  Instagram: "instagram",
+};
 
 /** Aplica as linhas da planilha: atualiza existentes, cria novos e zera o que saiu */
 function applyImport(products: Product[], rows: ImportRow[], zeroMissing: boolean): Product[] {
@@ -143,6 +183,89 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
         log: [entry, ...state.log],
       };
     }
+    case "ORDER_CREATE": {
+      const target = state.products.find((p) => p.id === action.productId);
+      if (!target) return state;
+      const current = target.stock[action.size] ?? 0;
+      if (current <= 0) return state;
+      const next = current - 1;
+      const products = state.products.map((p) =>
+        p.id === target.id ? { ...p, stock: { ...p.stock, [action.size]: next } } : p,
+      );
+      const price =
+        action.channel === "Balcão"
+          ? vitrinePriceOf(target)
+          : action.channel === "Instagram"
+            ? (target.channelPrices?.instagram ?? vitrinePriceOf(target))
+            : channelPriceOf(target, CHANNEL_ID_OF_ORDER[action.channel], channelConfig(CHANNEL_ID_OF_ORDER[action.channel]).feePct);
+      const note =
+        next === 0
+          ? "esgotou — ocultado/pausado em todas as plataformas"
+          : "estoque atualizado em todos os canais";
+      const order: Order = {
+        id: makeId("ped"),
+        channel: action.channel,
+        productId: target.id,
+        sku: target.sku,
+        productName: target.name,
+        size: action.size,
+        qty: 1,
+        price,
+        time: Date.now(),
+        status: "Aguardando envio",
+        note,
+      };
+      const entry = logEntry(
+        originOfChannel(action.channel),
+        0,
+        next === 0 ? 1 : 0,
+        `Pedido ${action.channel}: saiu 1x ${target.sku} tamanho ${action.size} — ${note}`,
+      );
+      return { ...state, products, orders: [order, ...state.orders], log: [entry, ...state.log] };
+    }
+    case "ORDER_STATUS": {
+      const orders = state.orders.map((o) =>
+        o.id === action.orderId ? { ...o, status: action.status } : o,
+      );
+      return { ...state, orders };
+    }
+    case "PRICE_SET": {
+      const products = state.products.map((p) =>
+        p.id === action.productId ? { ...p, price: Math.max(0, action.price) } : p,
+      );
+      return { ...state, products };
+    }
+    case "CHANNEL_PRICE_SET": {
+      const products = state.products.map((p) => {
+        if (p.id !== action.productId) return p;
+        const channelPrices = { ...(p.channelPrices ?? {}) };
+        if (action.value === null) delete channelPrices[action.channel];
+        else channelPrices[action.channel] = Math.max(0, action.value);
+        return { ...p, channelPrices };
+      });
+      return { ...state, products };
+    }
+    case "PROMO_SET": {
+      const target = state.products.find((p) => p.id === action.productId);
+      const products = state.products.map((p) => {
+        if (p.id !== action.productId) return p;
+        if (!action.active) {
+          const { promo, ...rest } = p;
+          void promo;
+          return rest;
+        }
+        return { ...p, promo: { active: true, price: action.price ?? p.price } };
+      });
+      const entry = logEntry(
+        "Sistema",
+        action.active ? 1 : 0,
+        0,
+        action.active
+          ? `Promoção de queima ativada na vitrine: ${target?.sku ?? "produto"} — preço ${action.price ?? ""}`
+          : `Promoção desativada: ${target?.sku ?? "produto"}`,
+      );
+      return { ...state, products, log: [entry, ...state.log] };
+    }
     case "SETTINGS_SET":
       return { ...state, settings: { ...state.settings, ...action.settings } };
     case "LOG_ADD":
@@ -178,6 +301,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           next = {
             ...initialState(),
             ...parsed,
+            products: parsed.products.map(normalizeProduct),
+            orders: Array.isArray(parsed.orders) ? parsed.orders : [],
             settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
           };
         }

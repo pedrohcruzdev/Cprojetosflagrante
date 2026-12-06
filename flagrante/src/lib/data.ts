@@ -1,4 +1,4 @@
-import type { Category, CategoryId, Product } from "./types";
+import type { Category, CategoryId, ChannelId, Order, Product } from "./types";
 
 export const CATEGORIES: Category[] = [
   { id: "camisetas", label: "Camisetas" },
@@ -16,6 +16,20 @@ export const STORE_SEAL = "Novidades Todo Dia • Preço Acessível • Garavelo
 export const STORE_PLACE = "Garavelo — Goiânia/GO";
 /** WhatsApp de demonstração (troque pelo número real da loja no código de produção) */
 export const WHATSAPP_DEMO_NUMBER = "5562999990000";
+/** Instagram oficial de demonstração */
+export const INSTAGRAM_DEMO_URL = "https://www.instagram.com/flagrante.garavelo";
+
+/** Canais de venda com taxa média de comissão usada no ajuste automático de preço */
+export const CHANNELS: { id: ChannelId; name: string; feePct: number; color: string; dot: string }[] = [
+  { id: "shopee", name: "Shopee", feePct: 14, color: "#EE4D2D", dot: "bg-[#EE4D2D]" },
+  { id: "shein", name: "Shein", feePct: 10, color: "#111111", dot: "bg-white" },
+  { id: "ml", name: "Mercado Livre", feePct: 12, color: "#3483FA", dot: "bg-[#FFE600]" },
+  { id: "instagram", name: "Instagram / WhatsApp", feePct: 0, color: "#E1306C", dot: "bg-[#E1306C]" },
+];
+
+export function channelConfig(id: ChannelId) {
+  return CHANNELS.find((c) => c.id === id) ?? CHANNELS[0];
+}
 
 function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
@@ -105,6 +119,39 @@ export function seedProducts(now: number): Product[] {
       stock: { Único: 5 },
       createdAt: now - 86400000,
     },
+  ];
+}
+
+/** Pedidos de histórico para a fila e o feed unificado abrirem com conteúdo */
+export function seedOrders(now: number): Order[] {
+  const mk = (
+    channel: Order["channel"],
+    sku: string,
+    size: string,
+    status: Order["status"],
+    minutesAgo: number,
+    productId: string,
+    productName: string,
+    price: number,
+    note: string,
+  ): Order => ({
+    id: uid("ped"),
+    channel,
+    productId,
+    sku,
+    productName,
+    size,
+    qty: 1,
+    price,
+    time: now - minutesAgo * 60000,
+    status,
+    note,
+  });
+
+  return [
+    mk("Shopee", "CAM-001", "M", "Em rota", 25, "p-cam-001", "Camiseta Oversized Flagrante — Preta", 59.9, "Estoque atualizado em todos os canais"),
+    mk("Shein", "TEN-001", "39", "Aguardando envio", 12, "p-ten-001", "Tênis Urban Run Beta — Branco/Cinza", 199.9, "Estoque atualizado em todos os canais"),
+    mk("Mercado Livre", "BON-001", "Único", "Entregue", 185, "p-bon-001", "Boné Dad Hat Aba Reta — Preto", 69.9, "Estoque atualizado em todos os canais"),
   ];
 }
 

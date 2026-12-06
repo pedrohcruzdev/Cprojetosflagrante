@@ -8,16 +8,16 @@ import { totalStock } from "@/lib/format";
 import { MethodA } from "./MethodA";
 import { MethodB } from "./MethodB";
 import { MethodC } from "./MethodC";
-import { MarketplaceTab } from "./MarketplaceTab";
+import { OrdersFeed } from "./OrdersFeed";
 import { HelpCard } from "./HelpCard";
 import { TIP_CONEXAO_GERAL } from "@/lib/tips-content";
 import { RefreshIcon, StoreIcon, CartIcon, PackageXIcon, BoltIcon } from "./icons";
 
-type Tab = "conectar" | "marketplace";
+type Tab = "conectar" | "pedidos";
 
 export function MerchantPanel() {
   const { state, dispatch } = useStore();
-  const { products, settings } = state;
+  const { products, settings, orders } = state;
   const { push } = useToast();
   const [tab, setTab] = useState<Tab>("conectar");
 
@@ -26,8 +26,9 @@ export function MerchantPanel() {
     const lastUnits = products.filter((p) => totalStock(p) > 0 && totalStock(p) <= 2).length;
     const soldOut = products.filter((p) => totalStock(p) === 0).length;
     const active = products.filter((p) => totalStock(p) > 0).length;
-    return { pieces, lastUnits, soldOut, active };
-  }, [products]);
+    const openOrders = orders.filter((o) => o.status !== "Entregue").length;
+    return { pieces, lastUnits, soldOut, active, openOrders };
+  }, [products, orders]);
 
   const resetDemo = () => {
     if (window.confirm("Restaurar os 6 produtos de demonstração e limpar as alterações feitas?")) {
@@ -48,10 +49,10 @@ export function MerchantPanel() {
                 Central de Sincronização Universal de Estoque
               </p>
               <h1 className="mt-1 text-2xl font-black uppercase tracking-tight sm:text-3xl">
-                Painel do Lojista &amp; Integrações
+                Painel Central &amp; Estoque
               </h1>
               <p className="mt-1 text-xs text-zinc-400">
-                {STORE_NAME} • {STORE_PLACE} — roupas, calçados e acessórios de giro rápido
+                {STORE_NAME} • {STORE_PLACE} — estoque único sincronizado com vitrine, balcão e canais
               </p>
             </div>
             <button
@@ -64,11 +65,12 @@ export function MerchantPanel() {
           </div>
 
           {/* KPIs */}
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3">
             <KpiCard value={kpis.pieces} label="Peças em estoque" />
             <KpiCard value={kpis.active} label="Produtos ativos" />
             <KpiCard value={kpis.lastUnits} label="Últimas peças (≤ 2)" />
             <KpiCard value={kpis.soldOut} label="Produtos esgotados" warn={kpis.soldOut > 0} />
+            <KpiCard value={kpis.openOrders} label="Pedidos em aberto" warn={kpis.openOrders > 0} />
           </div>
 
           {/* Configuração da vitrine */}
@@ -101,10 +103,10 @@ export function MerchantPanel() {
       </header>
 
       {/* Abas */}
-      <div className="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur">
+      <div className="sticky top-14 z-40 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl gap-1 px-4">
           <TabButton active={tab === "conectar"} onClick={() => setTab("conectar")} icon={<StoreIcon className="h-4 w-4" />} label="Conectar Sistema da Loja" />
-          <TabButton active={tab === "marketplace"} onClick={() => setTab("marketplace")} icon={<CartIcon className="h-4 w-4" />} label="Shopee & Shein" />
+          <TabButton active={tab === "pedidos"} onClick={() => setTab("pedidos")} icon={<CartIcon className="h-4 w-4" />} label="Pedidos & Feed Unificado" />
         </div>
       </div>
 
@@ -118,7 +120,7 @@ export function MerchantPanel() {
             <MethodC />
           </>
         ) : (
-          <MarketplaceTab />
+          <OrdersFeed />
         )}
       </main>
     </div>
