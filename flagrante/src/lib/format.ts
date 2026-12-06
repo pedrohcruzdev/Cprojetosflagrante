@@ -1,5 +1,39 @@
 import type { CategoryId, ChannelId, ChannelMode, Product, Promo, Settings } from "./types";
 
+/** Margem de lucro padrão (%) por tipo de peça — editável na página Taxas & Preços */
+export const DEFAULT_CATEGORY_MARGIN: Record<CategoryId, number> = {
+  camisetas: 140,
+  tenis: 60,
+  conjuntos: 100,
+  bones: 150,
+};
+
+/** Margem padrão da categoria (fallback 100% para categorias fora da lista) */
+export function categoryMarginOf(
+  settings: Pick<Settings, "categoryMarginPct">,
+  category: CategoryId,
+): number {
+  const v = settings.categoryMarginPct?.[category];
+  return typeof v === "number" && v >= 0 ? v : DEFAULT_CATEGORY_MARGIN[category] ?? 100;
+}
+
+/** Margem efetiva do produto: override individual ou padrão da categoria */
+export function productMarginOf(p: Pick<Product, "category" | "marginPct">, settings: Pick<Settings, "categoryMarginPct">): number {
+  if (typeof p.marginPct === "number" && p.marginPct >= 0) return p.marginPct;
+  return categoryMarginOf(settings, p.category);
+}
+
+/** Preço Base da Loja formado a partir do custo + margem (%) */
+export function priceFromCost(cost: number, marginPct: number): number {
+  return round2(cost * (1 + marginPct / 100));
+}
+
+/** Margem real (%) embutida no preço atual em relação ao custo (para exibição) */
+export function marginOfPrice(price: number, cost: number): number | null {
+  if (!(cost > 0) || !(price > 0)) return null;
+  return Math.round((price / cost - 1) * 100);
+}
+
 export function brl(value: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",

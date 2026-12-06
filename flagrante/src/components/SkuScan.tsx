@@ -3,11 +3,18 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
-import { brl, parsePrice, totalStock } from "@/lib/format";
+import {
+  brl,
+  categoryMarginOf,
+  parsePrice,
+  priceFromCost,
+  totalStock,
+} from "@/lib/format";
 import { CATEGORIES, guessCategoryFromSku, makeId } from "@/lib/data";
 import { photoModeLabel, resolvePhoto, type PhotoChoice } from "@/lib/photo";
 import type { CategoryId, Product } from "@/lib/types";
 import { PhotoPicker } from "./PhotoPicker";
+import { MarginPreview } from "./MarginPreview";
 import {
   CheckIcon,
   ImageIcon,
@@ -40,7 +47,7 @@ const DESTINATIONS = ["Vitrine Online", "Fila Shopee", "Fila Shein"];
  */
 export function SkuScanEntry({ className = "" }: { className?: string }) {
   const { state, dispatch } = useStore();
-  const { products } = state;
+  const { products, settings } = state;
   const { push } = useToast();
 
   const [code, setCode] = useState("");
@@ -53,10 +60,28 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
   // Cadastro do SKU novo
   const [newName, setNewName] = useState("");
   const [newCategory, setNewCategory] = useState<CategoryId>("camisetas");
-  const [newPrice, setNewPrice] = useState("");
+  const [newCost, setNewCost] = useState("");
+  const [newMargin, setNewMargin] = useState("");
   const [newSizes, setNewSizes] = useState("P,M,G,GG");
   const [newQty, setNewQty] = useState(1);
   const [photo, setPhoto] = useState<PhotoChoice>({ mode: "reserva" });
+
+  /** margem efetiva do cadastro: override individual ou padrão da categoria identificada */
+  const newMarginEffective = useMemo(() => {
+    const parsed = Number(newMargin.replace(/\./g, "").replace(",", "."));
+    if (newMargin.trim() !== "" && Number.isFinite(parsed) && parsed >= 0) return parsed;
+    return categoryMarginOf(settings, newCategory);
+  }, [newMargin, newCategory, settings]);
+
+  const newCostValue = useMemo(() => {
+    const parsed = parsePrice(newCost);
+    return parsed > 0 ? parsed : null;
+  }, [newCost]);
+
+  const newBasePrice = useMemo(
+    () => (newCostValue != null ? priceFromCost(newCostValue, newMarginEffective) : null),
+    [newCostValue, newMarginEffective],
+  );
 
   const recognized = useMemo(
     () => (recognizedId ? (products.find((p) => p.id === recognizedId) ?? null) : null),
@@ -79,7 +104,8 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
 
   const resetNewForm = () => {
     setNewName("");
-    setNewPrice("");
+    setNewCost("");
+    setNewMargin("");
     setNewQty(1);
     setNewSizes("P,M,G,GG");
     setNewCategory("camisetas");
@@ -146,11 +172,12 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
       push("Informe o nome da peça para o SKU novo.", "error");
       return;
     }
-    const price = parsePrice(newPrice);
-    if (price <= 0) {
-      push("Informe um preço válido (ex.: 59,90).", "error");
+    const cost = parsePrice(newCost);
+    if (cost <= 0) {
+      push("Informe o preço de compra / custo da peça (ex.: 25,00).", "error");
       return;
     }
+    const price = priceFromCost(cost, newMarginEffective);
     const sizeList = newSizes
       .split(",")
       .map((s) => s.trim().toUpperCase())
@@ -161,12 +188,17 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
     }
     const stock: Record<string, number> = {};
     sizeList.forEach((s) => (stock[s] = newQty));
+    const marginIsOverride =
+      newMargin.trim() !== "" &&
+      Number.isFinite(Number(newMargin.replace(/\./g, "").replace(",", ".")));
     const product: Product = {
       id: makeId("p"),
       sku: unknownSku,
       name: nameTrim,
       category: newCategory,
       price,
+      cost,
+      ...(marginIsOverride ? { marginPct: newMarginEffective } : {}),
       image: resolvePhoto(photo, nameTrim, unknownSku, newCategory),
       stock,
       createdAt: Date.now(),
@@ -175,9 +207,11 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
       type: "PRODUCT_ADD",
       product,
       origin: "Bipe",
-      detail: `Bipe — SKU novo: ${unknownSku} (${nameTrim}) — foto ${photoModeLabel(photo)} vinculada, publicado na vitrine e filas Shopee/Shein`,
+      detail: `Bipe — SKU novo: ${unknownSku} (${nameTrim}) — custo ${brl(cost)} + margem ${newMarginEffective}% = ${brl(price)}, preços dos canais calculados na hora — foto ${photoModeLabel(photo)} vinculada`,
     });
-    push(`SKU novo cadastrado: ${unknownSku} — ${nameTrim} já está na vitrine com a foto vinculada`);
+    push(
+      `SKU novo cadastrado: ${unknownSku} — custo ${brl(cost)} + margem ${newMarginEffective}% = ${brl(price)} na loja, canais já calculados`,
+    );
     reset();
     resetNewForm();
     inputRef.current?.focus();
@@ -357,11 +391,25 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
                 </select>
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-bold text-zinc-400">Preço (R$)</span>
+                <span className="mb-1 block text-[11px] font-bold text-zinc-400">
+                  Preço de Compra / Custo (R$)
+                </span>
                 <input
-                  value={newPrice}
-                  onChange={(e) => setNewPrice(e.target.value)}
-                  placeholder="59,90"
+                  value={newCost}
+                  onChange={(e) => setNewCost(e.target.value)}
+                  placeholder="25,00"
+                  inputMode="decimal"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-[#D7FF3E]"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-bold text-zinc-400">
+                  Margem % — só se quiser diferente do padrão da categoria
+                </span>
+                <input
+                  value={newMargin}
+                  onChange={(e) => setNewMargin(e.target.value)}
+                  placeholder={`${categoryMarginOf(settings, newCategory)}% (padrão da categoria)`}
                   inputMode="decimal"
                   className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-[#D7FF3E]"
                 />
@@ -387,6 +435,18 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
                 />
               </label>
             </div>
+
+            {/* Pré-visualização: margem da categoria + preços dos canais calculados na hora */}
+            {newBasePrice != null && newCostValue != null && (
+              <div className="mt-3">
+                <MarginPreview
+                  category={newCategory}
+                  cost={newCostValue}
+                  marginPct={newMarginEffective}
+                  basePrice={newBasePrice}
+                />
+              </div>
+            )}
 
             <div className="mt-3 rounded-xl border border-zinc-700 bg-zinc-800/40 p-3">
               <p className="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">

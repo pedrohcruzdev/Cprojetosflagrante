@@ -101,6 +101,13 @@ export const TIP_TAXAS_PLATAFORMA: HelpContent = {
   how: "Ajuste o % e o modo de cálculo de cada canal, confira a tabela comparativa e use Arredondar ou preço manual só onde quiser.",
 };
 
+/** Margem Padrão por Tipo de Peça (texto definido pelo lojista) */
+export const TIP_MARGEM_CATEGORIA: HelpContent = {
+  what: "tabela que define uma porcentagem de lucro diferente para cada tipo de peça (camiseta, tênis, conjunto) e permite ajuste individual por produto.",
+  why: "cada tipo de produto tem uma margem diferente na loja — assim você configura uma vez por categoria e, ao bipar e colocar o custo, o sistema já calcula o preço certo da loja e de cada plataforma sozinho.",
+  how: "defina a % de cada categoria uma vez; ao lançar a peça com o preço de compra, o sistema aplica a margem do tipo dela (e você só altera se quiser um valor diferente naquela peça).",
+};
+
 /** Promoção Unificada com Proteção de Margem */
 export const TIP_PROMO_UNIFICADA: HelpContent = {
   what: "Um clique liga a promoção na loja e replica o desconto em Shopee, Shein, Mercado Livre e Instagram com proteção de margem.",

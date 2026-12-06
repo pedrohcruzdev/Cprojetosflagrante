@@ -31,7 +31,18 @@ import {
   seedOrders,
   seedProducts,
 } from "./data";
-import { brl, channelPriceOf, channelPromoPriceOf, promoDiscountPctOf, round2, vitrinePriceOf } from "./format";
+import {
+  brl,
+  categoryMarginOf,
+  channelPriceOf,
+  channelPromoPriceOf,
+  DEFAULT_CATEGORY_MARGIN,
+  priceFromCost,
+  productMarginOf,
+  promoDiscountPctOf,
+  round2,
+  vitrinePriceOf,
+} from "./format";
 
 const STORAGE_KEY = "flagrante.store.v2";
 
@@ -50,6 +61,7 @@ const DEFAULT_SETTINGS: Settings = {
   marketplaceMinStock: 3,
   channelPct: DEFAULT_CHANNEL_PCT,
   channelMode: DEFAULT_CHANNEL_MODE,
+  categoryMarginPct: DEFAULT_CATEGORY_MARGIN,
   whatsappNumber: WHATSAPP_DEMO_NUMBER,
   instagramUrl: INSTAGRAM_DEMO_URL,
   lowStockThreshold: 2,
@@ -274,6 +286,53 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
       );
       return { ...state, products };
     }
+    case "COST_SET": {
+      const target = state.products.find((p) => p.id === action.productId);
+      if (!target) return state;
+      const cost = Math.max(0, action.cost);
+      const margin = productMarginOf(target, state.settings);
+      const products = state.products.map((p) => {
+        if (p.id !== action.productId) return p;
+        const nextPrice = cost > 0 ? priceFromCost(cost, margin) : p.price;
+        return { ...p, cost: cost > 0 ? cost : undefined, price: nextPrice };
+      });
+      const entry = logEntry(
+        "Sistema",
+        1,
+        0,
+        cost > 0
+          ? `Custo lançado: ${target.sku} — ${brl(cost)} + margem ${margin}% = preço base ${brl(
+              priceFromCost(cost, margin),
+            )} — preços dos canais recalculados na hora`
+          : `Custo removido: ${target.sku} — preço base mantido em ${brl(target.price)}`,
+      );
+      return { ...state, products, log: [entry, ...state.log] };
+    }
+    case "MARGIN_OVERRIDE_SET": {
+      const target = state.products.find((p) => p.id === action.productId);
+      if (!target) return state;
+      const catMargin = categoryMarginOf(state.settings, target.category);
+      const pct = action.pct != null && action.pct >= 0 ? action.pct : null;
+      const margin = pct ?? catMargin;
+      const products = state.products.map((p) => {
+        if (p.id !== action.productId) return p;
+        const { marginPct, ...rest } = p;
+        void marginPct;
+        const nextPrice = (p.cost ?? 0) > 0 ? priceFromCost(p.cost!, margin) : p.price;
+        return pct != null ? { ...p, marginPct: pct, price: nextPrice } : { ...rest, price: nextPrice };
+      });
+      const entry = logEntry(
+        "Sistema",
+        1,
+        0,
+        pct != null
+          ? `Margem individual do produto: ${target.sku} — ${pct}% (categoria usa ${catMargin}%)${
+              (target.cost ?? 0) > 0 ? ` — preço base recalculado para ${brl(priceFromCost(target.cost!, margin))}` : ""
+            }`
+          : `Margem individual removida: ${target.sku} — volta a usar a margem da categoria (${catMargin}%)`,
+      );
+      return { ...state, products, log: [entry, ...state.log] };
+    }
     case "CHANNEL_PRICE_SET": {
       const products = state.products.map((p) => {
         if (p.id !== action.productId) return p;
@@ -362,6 +421,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               ...s,
               channelPct: { ...DEFAULT_CHANNEL_PCT, ...(s.channelPct ?? {}) },
               channelMode: { ...DEFAULT_CHANNEL_MODE, ...(s.channelMode ?? {}) },
+              categoryMarginPct: { ...DEFAULT_CATEGORY_MARGIN, ...(s.categoryMarginPct ?? {}) },
             },
           };
         }

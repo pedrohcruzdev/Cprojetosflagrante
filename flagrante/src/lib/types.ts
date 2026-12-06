@@ -38,6 +38,10 @@ export interface Product {
   category: CategoryId;
   /** preço padrão (Vitrine / Balcão) */
   price: number;
+  /** preço de compra / custo da peça (base do cálculo de margem) */
+  cost?: number;
+  /** margem de lucro % deste produto (sobrescreve a margem padrão da categoria) */
+  marginPct?: number;
   /** preço manual por canal; ausente/null = ajuste automático pela taxa do canal */
   channelPrices?: Partial<Record<ChannelId, number | null>>;
   /** promoção de queima (selo QUEIMA / ÚLTIMAS UNIDADES na vitrine) */
@@ -95,6 +99,8 @@ export interface Settings {
   channelPct: Record<ChannelId, number>;
   /** modo de cálculo de cada canal: acrescentar % ou compensar a taxa (manter líquido da loja) */
   channelMode: Record<ChannelId, ChannelMode>;
+  /** margem de lucro padrão (%) por categoria / tipo de peça */
+  categoryMarginPct: Record<CategoryId, number>;
   /** número do WhatsApp da loja em formato internacional, ex: 5562999990000 */
   whatsappNumber: string;
   /** URL do perfil oficial do Instagram da loja */
@@ -164,6 +170,8 @@ export type StoreAction =
     }
   | { type: "ORDER_STATUS"; orderId: string; status: OrderStatus }
   | { type: "PRICE_SET"; productId: string; price: number }
+  | { type: "COST_SET"; productId: string; cost: number }
+  | { type: "MARGIN_OVERRIDE_SET"; productId: string; pct: number | null }
   | { type: "CHANNEL_PRICE_SET"; productId: string; channel: ChannelId; value: number | null }
   | {
       type: "PROMO_SET";

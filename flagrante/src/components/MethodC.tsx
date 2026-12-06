@@ -3,12 +3,13 @@
 import React, { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
-import { brl, parsePrice } from "@/lib/format";
+import { brl, categoryMarginOf, parsePrice, priceFromCost } from "@/lib/format";
 import { CATEGORIES, makeId, placeholderImage } from "@/lib/data";
 import type { CategoryId, Product } from "@/lib/types";
 import { HelpCard } from "./HelpCard";
 import { TIP_BALCAO } from "@/lib/tips-content";
 import { SkuScanEntry } from "./SkuScan";
+import { MarginPreview } from "./MarginPreview";
 import { MinusIcon, PlusIcon, SearchIcon, CartIcon, BoltIcon } from "./icons";
 
 export function MethodC() {
@@ -145,15 +146,34 @@ export function MethodC() {
 }
 
 function QuickAdd() {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
+  const { settings } = state;
   const { push } = useToast();
 
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<CategoryId>("camisetas");
-  const [price, setPrice] = useState("");
+  const [cost, setCost] = useState("");
+  const [margin, setMargin] = useState("");
   const [sizes, setSizes] = useState("");
   const [qty, setQty] = useState(5);
+
+  /** margem efetiva: override individual ou padrão da categoria selecionada */
+  const marginEffective = useMemo(() => {
+    const parsed = Number(margin.replace(/\./g, "").replace(",", "."));
+    if (margin.trim() !== "" && Number.isFinite(parsed) && parsed >= 0) return parsed;
+    return categoryMarginOf(settings, category);
+  }, [margin, category, settings]);
+
+  const costValue = useMemo(() => {
+    const parsed = parsePrice(cost);
+    return parsed > 0 ? parsed : null;
+  }, [cost]);
+
+  const basePrice = useMemo(
+    () => (costValue != null ? priceFromCost(costValue, marginEffective) : null),
+    [costValue, marginEffective],
+  );
 
   const submit = () => {
     const nameTrim = name.trim();
@@ -161,11 +181,12 @@ function QuickAdd() {
       push("Informe o nome da peça.", "error");
       return;
     }
-    const parsedPrice = parsePrice(price);
-    if (parsedPrice <= 0) {
-      push("Informe um preço válido (ex.: 59,90).", "error");
+    const costParsed = parsePrice(cost);
+    if (costParsed <= 0) {
+      push("Informe o preço de compra / custo da peça (ex.: 25,00).", "error");
       return;
     }
+    const price = priceFromCost(costParsed, marginEffective);
     const sizeList = sizes
       .split(",")
       .map((s) => s.trim().toUpperCase())
@@ -177,12 +198,16 @@ function QuickAdd() {
     const stock: Record<string, number> = {};
     sizeList.forEach((s) => (stock[s] = qty));
     const sku = `EXP-${makeId("x").slice(2, 8).toUpperCase()}`;
+    const marginIsOverride =
+      margin.trim() !== "" && Number.isFinite(Number(margin.replace(/\./g, "").replace(",", ".")));
     const product: Product = {
       id: makeId("p"),
       sku,
       name: nameTrim,
       category,
-      price: parsedPrice,
+      price,
+      cost: costParsed,
+      ...(marginIsOverride ? { marginPct: marginEffective } : {}),
       image: placeholderImage(nameTrim),
       stock,
       createdAt: Date.now(),
@@ -190,11 +215,14 @@ function QuickAdd() {
     dispatch({
       type: "PRODUCT_ADD",
       product,
-      detail: `Cadastro express: ${nameTrim} (${sku}) — ${sizeList.length} tamanho(s), ${qty} un. cada`,
+      detail: `Cadastro express: ${nameTrim} (${sku}) — custo ${brl(costParsed)} + margem ${marginEffective}% = ${brl(price)}, preços dos canais calculados na hora — ${sizeList.length} tamanho(s), ${qty} un. cada`,
     });
-    push(`Produto cadastrado: ${nameTrim} — já está na vitrine`);
+    push(
+      `Produto cadastrado: ${nameTrim} — custo + margem ${marginEffective}% = ${brl(price)} na loja, canais já calculados`,
+    );
     setName("");
-    setPrice("");
+    setCost("");
+    setMargin("");
     setSizes("");
     setQty(5);
     setOpen(false);
@@ -229,7 +257,7 @@ function QuickAdd() {
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-bold text-zinc-400">Categoria</span>
+          <span className="mb-1 block text-[11px] font-bold text-zinc-400">Categoria (tipo de peça)</span>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value as CategoryId)}
@@ -237,17 +265,31 @@ function QuickAdd() {
           >
             {CATEGORIES.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.label}
+                {c.label} — margem {categoryMarginOf(settings, c.id)}%
               </option>
             ))}
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] font-bold text-zinc-400">Preço (R$)</span>
+          <span className="mb-1 block text-[11px] font-bold text-zinc-400">
+            Preço de Compra / Custo (R$)
+          </span>
           <input
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder="59,90"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+            placeholder="25,00"
+            inputMode="decimal"
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-[#D7FF3E]"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-bold text-zinc-400">
+            Margem % — só se quiser diferente do padrão da categoria
+          </span>
+          <input
+            value={margin}
+            onChange={(e) => setMargin(e.target.value)}
+            placeholder={`${categoryMarginOf(settings, category)}% (padrão da categoria)`}
             inputMode="decimal"
             className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-[#D7FF3E]"
           />
@@ -273,6 +315,19 @@ function QuickAdd() {
           />
         </label>
       </div>
+
+      {/* Pré-visualização: margem da categoria + preços dos canais calculados na hora */}
+      {basePrice != null && costValue != null && (
+        <div className="mt-3">
+          <MarginPreview
+            category={category}
+            cost={costValue}
+            marginPct={marginEffective}
+            basePrice={basePrice}
+          />
+        </div>
+      )}
+
       <div className="mt-3 flex gap-2">
         <button
           onClick={submit}
