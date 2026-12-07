@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useStore } from "@/lib/store";
 import { HelpCard } from "./HelpCard";
+import { BackHome } from "./BackHome";
 import { TIP_MARGEM_CATEGORIA, TIP_TAXAS_PLATAFORMA } from "@/lib/tips-content";
 import { CATEGORIES, CHANNELS } from "@/lib/data";
 import {
@@ -36,7 +37,7 @@ const MODE_SHORT: Record<ChannelMode, string> = {
  * (com ajuste individual por produto), taxas por plataforma e tabela
  * comparativa gerada a partir do Preço Base da Loja.
  */
-export function PricesPage() {
+export function PricesPage({ onHome }: { onHome?: () => void }) {
   const { state, dispatch } = useStore();
   const { products, settings } = state;
   const [editing, setEditing] = useState<Set<string>>(new Set());
@@ -75,6 +76,11 @@ export function PricesPage() {
     <div className="min-h-screen bg-zinc-950 pb-16 text-white">
       <header className="border-b border-zinc-800 bg-black">
         <div className="mx-auto max-w-6xl px-4 pb-5 pt-[72px]">
+          {onHome && (
+            <div className="mb-2 flex justify-end">
+              <BackHome onClick={onHome} />
+            </div>
+          )}
           <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[#D7FF3E]">
             <PercentIcon className="h-3.5 w-3.5" />
             Margem por tipo de peça • A partir do Preço Base da Loja

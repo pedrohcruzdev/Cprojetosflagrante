@@ -130,3 +130,107 @@ export const TIP_DIVULGACAO: HelpContent = {
   why: "você divulga peças novas ou ofertas em segundos com os dados e o link certos, sem digitar tudo do zero.",
   how: "escolha o modelo (novidade, promoção ou últimas unidades), confira o texto e o link da vitrine e clique em enviar no WhatsApp ou copiar.",
 };
+
+/* ====================== Tela Principal & Hierarquia de Acesso ====================== */
+
+/** Tela Principal — Central de Acesso Única */
+export const TIP_TELA_PRINCIPAL: HelpContent = {
+  what: "o hub central do sistema: daqui saem os acessos ao Painel do Patrão, contas dos funcionários, plataformas e central de ajuda.",
+  why: "cada pessoa abre a sua aba a partir de um só lugar, com senha certa — nada espalhado em janelas soltas do navegador.",
+  how: "clique no cartão do que procura (Patrão, Funcionários, Plataformas ou Ajuda) e volte aqui pelo botão 'Voltar para a Tela Principal'.",
+};
+
+/** Botão Voltar para a Tela Principal (presente em todas as abas internas) */
+export const TIP_VOLTAR: HelpContent = {
+  what: "botão fixo em todas as abas internas para voltar ao hub sem perder nada do que já foi feito.",
+  why: "quem terminou clica em voltar e a próxima pessoa escolhe a própria aba com segurança — o sistema nunca te expulsa do meio de uma venda.",
+  how: "termine o que estava fazendo, confira o aviso verde de 'salvo' e clique em 'Voltar para a Tela Principal' no topo.",
+};
+
+/** Hierarquia de senhas (Patrão vs Funcionários) */
+export const TIP_SENHA_PATRAO: HelpContent = {
+  what: "hierarquia de acesso: a Senha do Patrão abre configurações críticas; cada funcionário entra só com o PIN dele.",
+  why: "preço oficial, taxa de plataforma, promoção e cadastro só mudam com autorização do patrão — funcionário vende, mas não mexe na régua.",
+  how: "para mexer em configuração crítica, informe a Senha do Patrão quando o sistema pedir; funcionário usa o próprio PIN na conta dele.",
+};
+
+/** Painel do Patrão — Espelho Unificado */
+export const TIP_ESPELHO: HelpContent = {
+  what: "lista A–Z mostrando cada peça ao mesmo tempo em todas as plataformas: status, preço e taxa de cada canal lado a lado.",
+  why: "você vê de uma vez onde a peça está ativa, em promoção, pausada ou esgotada — sem abrir Shopee, Shein e Mercado Livre um por um.",
+  how: "bipe o SKU ou digite o nome para abrir o espelho completo; edite o preço da loja ou o % de taxa e tudo se recalcula na hora.",
+};
+
+/** Painel do Patrão — Radar de Produtos Parados e Acabando */
+export const TIP_RADAR: HelpContent = {
+  what: "radar automático das peças paradas (sem venda) e das que estão acabando no estoque.",
+  why: "mostra onde o dinheiro está travado na prateleira e o que pode acabar ainda hoje — você age antes de virar prejuízo.",
+  how: "digite o preço promocional que quiser no campo livre, clique em Ativar Promoção (respeita as taxas) e dispare a divulgação com o link.",
+};
+
+/** Promoção e divulgação de um produto específico */
+export const TIP_PROMO_PRODUTO: HelpContent = {
+  what: "promoção exclusiva para uma peça escolhida, com desconto ou preço fixo e divulgação imediata com o link da vitrine.",
+  why: "resolve o caso pontual: aquela peça parada que você quer girar hoje sem mexer no preço das outras.",
+  how: "no espelho ou no radar, clique em Promocionar nesta peça, defina % ou preço e use WhatsApp/Copiar para divulgar na hora.",
+};
+
+/** Painel do Patrão — Equipe & Acessos */
+export const TIP_EQUIPE: HelpContent = {
+  what: "cadastro das contas dos funcionários: nome, PIN individual, meta de vendas e % de comissão.",
+  why: "cada vendedor tem conta própria com a régua definida por você — e a comissão sai calculada sozinha a cada venda.",
+  how: "clique em Adicionar Funcionário para cadastrar; use Editar para ajustar meta/comissão e Reiniciar quando trocar de vendedor.",
+};
+
+/** Painel do Patrão — Desempenho & Log de Mensagens */
+export const TIP_DESEMPENHO: HelpContent = {
+  what: "painel de resultados em tempo real: total vendido na loja, ranking por funcionário e log de todas as divulgações.",
+  why: "você acompanha quem está vendendo, quem bateu a meta e o que foi divulgado — tudo atualizado na hora, sem planilha.",
+  how: "confira o total geral no topo, o ranking com meta/status/comissão abaixo e o histórico de mensagens logo depois.",
+};
+
+/** Painel do Patrão — Trocar / Reiniciar Funcionário */
+export const TIP_TROCAR_FUNCIONARIO: HelpContent = {
+  what: "reinicialização da conta/posto quando sai um vendedor e entra outro.",
+  why: "apaga vendas, meta, comissão e conversas do funcionário antigo — e mantém o faturamento histórico geral da loja intacto.",
+  how: "confirme com o PIN do funcionário (ou a Senha do Patrão) e cadastre na hora o nome e o PIN do substituto.",
+};
+
+/* ====================== Conta do Funcionário ====================== */
+
+/** Conta do Funcionário — Venda no Balcão */
+export const TIP_FUNCIONARIO_VENDA: HelpContent = {
+  what: "frente de caixa simples para o funcionário fechar venda no balcão em dois toques.",
+  why: "o botão Preço Normal preenche o valor vigente e a caixa editável aceita o desconto combinado com o cliente, sem mexer no preço cadastrado.",
+  how: "clique na peça e no tamanho, use Preço Normal ou digite o valor fechado, confirme com o seu PIN — o estoque cai em todas as plataformas.",
+};
+
+/** Conta do Funcionário — WhatsApp do Funcionário */
+export const TIP_FUNCIONARIO_WHATS: HelpContent = {
+  what: "aba de atendimento próprio no WhatsApp, com as conversas daquele vendedor separadas das dos outros.",
+  why: "o cliente conversa com quem atende de verdade, e o vendedor puxa link e dados da peça direto da vitrine sem sair da conversa.",
+  how: "abra a conversa, use os atalhos de produto para colar dados/link e feche com 'Fechar Venda desta Conversa' + PIN quando vender.",
+};
+
+/** Conta do Funcionário — Meta & Comissão */
+export const TIP_FUNCIONARIO_META: HelpContent = {
+  what: "acompanhamento individual do vendedor: vendas de hoje, total vendido, status da meta e comissão acumulada.",
+  why: "cada um vê o próprio resultado em tempo real e a comissão calculada automaticamente pelo % configurado pelo patrão.",
+  how: "acompanhe a barra de meta nesta aba; a comissão entra sozinha a cada venda confirmada com o seu PIN.",
+};
+
+/* ====================== Plataformas & Ajuda ====================== */
+
+/** Conectar nova plataforma (Tela Principal) */
+export const TIP_CONECTAR_PLATAFORMA: HelpContent = {
+  what: "cadastro de uma plataforma extra além de Shopee, Shein, Mercado Livre e Instagram, com a taxa dela.",
+  why: "entrou um canal novo na loja? Ele já aparece nas abas exclusivas, no espelho de status e no cálculo de preço com a taxa certa.",
+  how: "clique em Conectar nova plataforma, informe nome e taxa %, escolha o modo de cálculo e confirme.",
+};
+
+/** Central de Ajuda / IA de Perguntas */
+export const TIP_CENTRAL_AJUDA: HelpContent = {
+  what: "central de perguntas com respostas na hora, manual resumido com atalhos 'Testar Agora' e o plano recorrente.",
+  why: "tira a dúvida do time sem sair do sistema — e o manual deixa todos operando a loja em minutos.",
+  how: "digite a dúvida (ou toque numa sugestão) e siga o atalho 'Testar agora' para abrir a função na prática.",
+};

@@ -17,7 +17,19 @@ import type { PageId } from "./NavBar";
 
 type Tab = "conectar" | "fotos" | "pedidos";
 
-export function MerchantPanel({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
+/**
+ * Central de Sincronização Universal de Estoque (Conectar Sistema da Loja A/B/C,
+ * Banco de Fotos por SKU e Pedidos & Feed Unificado). Usado como página própria
+ * e embutido no Painel do Patrão (aba Estoque & Conexão) via `embedded`.
+ */
+export function MerchantPanel({
+  onNavigate,
+  embedded = false,
+}: {
+  onNavigate?: (p: PageId) => void;
+  /** true: renderiza apenas KPIs + abas + conteúdo, sem o cabeçalho de página */
+  embedded?: boolean;
+}) {
   const { state, dispatch } = useStore();
   const { products, settings, orders } = state;
   const { push } = useToast();
@@ -40,8 +52,51 @@ export function MerchantPanel({ onNavigate }: { onNavigate?: (p: PageId) => void
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 pb-16 text-white">
-      {/* Cabeçalho do painel */}
+    <div className={embedded ? "space-y-4" : "min-h-screen bg-zinc-950 pb-16 text-white"}>
+      {/* Cabeçalho do painel (oculto quando embutido no Painel do Patrão) */}
+      {embedded ? (
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+          <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[#D7FF3E]">
+            <BoltIcon className="h-3.5 w-3.5" />
+            Central de Sincronização Universal de Estoque
+          </p>
+          <p className="mt-1 text-xs text-zinc-400">
+            {STORE_NAME} • {STORE_PLACE} — estoque único sincronizado com vitrine, balcão e canais
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3">
+            <KpiCard value={kpis.pieces} label="Peças em estoque" />
+            <KpiCard value={kpis.active} label="Produtos ativos" />
+            <KpiCard value={kpis.lastUnits} label="Últimas peças (≤ 2)" />
+            <KpiCard value={kpis.soldOut} label="Produtos esgotados" warn={kpis.soldOut > 0} />
+            <KpiCard value={kpis.openOrders} label="Pedidos em aberto" warn={kpis.openOrders > 0} />
+          </div>
+          <div className="mt-3 flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs font-bold text-zinc-300">
+              Produtos esgotados na vitrine do cliente:
+            </p>
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-700 bg-zinc-900 p-1">
+              <button
+                onClick={() => dispatch({ type: "SETTINGS_SET", settings: { hideSoldOut: true } })}
+                className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                  settings.hideSoldOut ? "bg-[#D7FF3E] text-black" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                <PackageXIcon className="h-3.5 w-3.5" />
+                Ocultar automaticamente
+              </button>
+              <button
+                onClick={() => dispatch({ type: "SETTINGS_SET", settings: { hideSoldOut: false } })}
+                className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                  !settings.hideSoldOut ? "bg-[#D7FF3E] text-black" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                <StoreIcon className="h-3.5 w-3.5" />
+                Marcar como Esgotado
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
       <header className="border-b border-zinc-800 bg-black">
         <div className="mx-auto max-w-5xl px-4 pb-5 pt-16">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -103,9 +158,10 @@ export function MerchantPanel({ onNavigate }: { onNavigate?: (p: PageId) => void
           </div>
         </div>
       </header>
+      )}
 
       {/* Abas */}
-      <div className="sticky top-14 z-40 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur">
+      <div className={embedded ? "border-b border-zinc-800" : "sticky top-14 z-40 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur"}>
         <div className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabButton active={tab === "conectar"} onClick={() => setTab("conectar")} icon={<StoreIcon className="h-4 w-4" />} label="Conectar Sistema da Loja" />
           <TabButton active={tab === "fotos"} onClick={() => setTab("fotos")} icon={<CameraIcon className="h-4 w-4" />} label="Banco de Fotos por SKU" />
@@ -114,7 +170,7 @@ export function MerchantPanel({ onNavigate }: { onNavigate?: (p: PageId) => void
       </div>
 
       {/* Conteúdo */}
-      <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
+      <main className={embedded ? "space-y-4" : "mx-auto max-w-5xl space-y-4 px-4 pt-4"}>
         {tab === "conectar" ? (
           <>
             <HelpCard {...TIP_CONEXAO_GERAL} />

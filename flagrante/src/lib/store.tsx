@@ -10,15 +10,21 @@ import React, {
 } from "react";
 import type {
   ChannelId,
+  CustomPlatform,
+  DivulgaEntry,
+  Employee,
   Order,
   OrderChannel,
   Product,
+  Sale,
   StoreAction,
   StoreState,
   SyncLogEntry,
   SyncOrigin,
   ImportRow,
   Settings,
+  WhatsAppChat,
+  WhatsAppMsg,
 } from "./types";
 import {
   INSTAGRAM_DEMO_URL,
@@ -27,9 +33,13 @@ import {
   makeId,
   placeholderImage,
   randomCredentials,
+  seedChats,
+  seedDivulgaLog,
+  seedEmployees,
   seedLog,
   seedOrders,
   seedProducts,
+  seedSales,
 } from "./data";
 import {
   brl,
@@ -46,6 +56,9 @@ import {
 
 const STORAGE_KEY = "flagrante.store.v2";
 
+/** Senha do Patrão padrão da demonstração (trocável na aba Configuração do Painel do Patrão) */
+export const DEFAULT_BOSS_PASSWORD = "flagrante";
+
 /** % de taxa padrão por canal (editável na aba Taxas & Preços por Plataforma) */
 const DEFAULT_CHANNEL_PCT = Object.fromEntries(
   CHANNELS.map((c) => [c.id, c.feePct]),
@@ -57,6 +70,7 @@ const DEFAULT_CHANNEL_MODE = Object.fromEntries(
 ) as Record<ChannelId, "acrescentar">;
 
 const DEFAULT_SETTINGS: Settings = {
+  bossPassword: DEFAULT_BOSS_PASSWORD,
   hideSoldOut: true,
   marketplaceMinStock: 3,
   channelPct: DEFAULT_CHANNEL_PCT,
@@ -79,6 +93,11 @@ function emptyState(): StoreState {
       webhookId: "000000000000",
       token: "flg_sk_000000000000000000000000",
     },
+    employees: [],
+    sales: [],
+    chats: {},
+    divulgaLog: [],
+    customPlatforms: [],
   };
 }
 
@@ -100,12 +119,48 @@ function normalizeProduct(p: Product): Product {
 /** Estado completo da demonstração — só é chamado no cliente (efeito/handler). */
 function initialState(): StoreState {
   const now = Date.now();
+  const employees = seedEmployees(now);
+  const sales = seedSales(now);
+  // Totais acumulados de cada funcionário saem das vendas semeadas
+  const withTotals = employees.map((e) => {
+    const own = sales.filter((s) => s.employeeId === e.id);
+    return {
+      ...e,
+      soldTotal: Math.round(own.reduce((a, s) => a + s.finalPrice, 0) * 100) / 100,
+      commissionTotal: Math.round(own.reduce((a, s) => a + s.commission, 0) * 100) / 100,
+    };
+  });
+  // Cada venda semeada do time também vira pedido (origem Balcão/WhatsApp),
+  // para o faturamento geral, o radar e o feed enxergarem as vendas do posto.
+  const saleOrders: Order[] = sales.map((s) => ({
+    id: makeId("ped"),
+    channel: s.origin,
+    productId: s.productId,
+    sku: s.sku,
+    productName: s.productName,
+    size: s.size,
+    qty: 1,
+    price: s.finalPrice,
+    time: s.time,
+    status: "Aguardando envio",
+    note: "estoque atualizado em todas as plataformas",
+    employeeId: s.employeeId,
+    employeeName: s.employeeName,
+    customer: s.customer,
+    saleMode: s.mode,
+    listPrice: s.listPrice,
+  }));
   return {
     products: seedProducts(now),
-    orders: seedOrders(now),
+    orders: [...saleOrders, ...seedOrders(now)],
     log: seedLog(now),
     settings: DEFAULT_SETTINGS,
     credentials: randomCredentials(),
+    employees: withTotals,
+    sales,
+    chats: seedChats(now),
+    divulgaLog: seedDivulgaLog(now),
+    customPlatforms: [],
   };
 }
 
@@ -117,7 +172,8 @@ function originOfChannel(channel: OrderChannel): SyncOrigin {
   return channel;
 }
 
-const CHANNEL_ID_OF_ORDER: Record<Exclude<OrderChannel, "Balcão">, ChannelId> = {
+/** Canal → id interno para cálculo do preço de venda do canal (plataformas extras usam o fallback da vitrine) */
+const CHANNEL_ID_OF_ORDER: Record<string, ChannelId> = {
   Shopee: "shopee",
   Shein: "shein",
   "Mercado Livre": "ml",
@@ -244,15 +300,28 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
         price = vitrinePriceOf(target);
       } else {
         const chId = CHANNEL_ID_OF_ORDER[action.channel];
-        const pct = state.settings.channelPct?.[chId] ?? 0;
-        const mode = state.settings.channelMode?.[chId] ?? "acrescentar";
-        const promoPrice = channelPromoPriceOf(target, chId, pct, mode);
-        price = promoPrice ?? channelPriceOf(target, chId, pct, mode);
+        if (chId) {
+          const pct = state.settings.channelPct?.[chId] ?? 0;
+          const mode = state.settings.channelMode?.[chId] ?? "acrescentar";
+          const promoPrice = channelPromoPriceOf(target, chId, pct, mode);
+          price = promoPrice ?? channelPriceOf(target, chId, pct, mode);
+        } else {
+          price = vitrinePriceOf(target);
+        }
       }
       const note =
         next === 0
           ? "esgotou — promoção encerrada e anúncios ocultos/pausados em todas as plataformas"
           : "estoque atualizado em todos os canais";
+      const products2 =
+        next === 0
+          ? products.map((p) => {
+              if (p.id !== target.id || !p.promo) return p;
+              const { promo, ...rest } = p;
+              void promo;
+              return rest;
+            })
+          : products;
       const order: Order = {
         id: makeId("ped"),
         channel: action.channel,
@@ -272,7 +341,233 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
         next === 0 ? 1 : 0,
         `Pedido ${action.channel}: saiu 1x ${target.sku} tamanho ${action.size} — ${note}`,
       );
-      return { ...state, products, orders: [order, ...state.orders], log: [entry, ...state.log] };
+      return { ...state, products: products2, orders: [order, ...state.orders], log: [entry, ...state.log] };
+    }
+    case "SALE_CREATE": {
+      const target = state.products.find((p) => p.id === action.productId);
+      const emp = state.employees.find((e) => e.id === action.employeeId);
+      if (!target || !emp) return state;
+      const current = target.stock[action.size] ?? 0;
+      if (current <= 0) return state;
+      const next = current - 1;
+      const finalPrice = Math.max(0.1, action.finalPrice);
+      const commission = round2((finalPrice * emp.commissionPct) / 100);
+      let products = state.products.map((p) =>
+        p.id === target.id ? { ...p, stock: { ...p.stock, [action.size]: next } } : p,
+      );
+      // estoque zerou: promoção sai de todas as plataformas automaticamente
+      if (next === 0) {
+        products = products.map((p) => {
+          if (p.id !== target.id || !p.promo) return p;
+          const { promo, ...rest } = p;
+          void promo;
+          return rest;
+        });
+      }
+      const note =
+        next === 0
+          ? "esgotou — promoção encerrada e anúncios ocultos/pausados em todas as plataformas"
+          : "estoque atualizado em todas as plataformas";
+      const order: Order = {
+        id: makeId("ped"),
+        channel: action.origin,
+        productId: target.id,
+        sku: target.sku,
+        productName: target.name,
+        size: action.size,
+        qty: 1,
+        price: finalPrice,
+        time: Date.now(),
+        status: "Aguardando envio",
+        note,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        customer: action.customer,
+        saleMode: action.mode,
+        listPrice: action.mode === "manual" ? vitrinePriceOf(target) : finalPrice,
+      };
+      const sale: Sale = {
+        id: makeId("vda"),
+        time: order.time,
+        employeeId: emp.id,
+        employeeName: emp.name,
+        origin: action.origin,
+        productId: target.id,
+        sku: target.sku,
+        productName: target.name,
+        size: action.size,
+        qty: 1,
+        listPrice: order.listPrice ?? finalPrice,
+        finalPrice,
+        mode: action.mode,
+        commission,
+        customer: action.customer,
+      };
+      const employees = state.employees.map((e) =>
+        e.id === emp.id
+          ? {
+              ...e,
+              soldTotal: round2(e.soldTotal + finalPrice),
+              commissionTotal: round2(e.commissionTotal + commission),
+            }
+          : e,
+      );
+      const entry = logEntry(
+        action.origin,
+        0,
+        next === 0 ? 1 : 0,
+        `Venda ${action.origin} — ${emp.name}: 1x ${target.sku} (${action.size}) ${
+          action.mode === "normal"
+            ? `no Preço Normal ${brl(finalPrice)}`
+            : `com Desconto Manual: tabela ${brl(order.listPrice ?? finalPrice)} → fechado ${brl(finalPrice)}`
+        } — baixa no estoque unificado, ${note}${action.customer ? ` • cliente: ${action.customer}` : ""}`,
+      );
+      return {
+        ...state,
+        products,
+        orders: [order, ...state.orders],
+        sales: [sale, ...state.sales],
+        employees,
+        log: [entry, ...state.log],
+      };
+    }
+    case "EMPLOYEE_ADD": {
+      const fresh: Employee = {
+        id: makeId("emp"),
+        name: action.name.trim() || "Novo vendedor",
+        pin: action.pin,
+        meta: Math.max(0, action.meta),
+        commissionPct: Math.max(0, Math.min(90, action.commissionPct)),
+        soldTotal: 0,
+        commissionTotal: 0,
+        createdAt: Date.now(),
+      };
+      const entry = logEntry(
+        "Sistema",
+        0,
+        0,
+        `Novo funcionário cadastrado: ${fresh.name} — meta ${brl(fresh.meta)}, comissão ${fresh.commissionPct}%`,
+      );
+      return {
+        ...state,
+        employees: [...state.employees, fresh],
+        chats: { ...state.chats, [fresh.id]: [] },
+        log: [entry, ...state.log],
+      };
+    }
+    case "EMPLOYEE_UPDATE": {
+      const employees = state.employees.map((e) => {
+        if (e.id !== action.employeeId) return e;
+        const patch = { ...action.patch };
+        if (patch.name != null && !patch.name.trim()) delete patch.name;
+        if (patch.meta != null) patch.meta = Math.max(0, patch.meta);
+        if (patch.commissionPct != null)
+          patch.commissionPct = Math.max(0, Math.min(90, patch.commissionPct));
+        return { ...e, ...patch };
+      });
+      return { ...state, employees };
+    }
+    case "EMPLOYEE_RESET": {
+      const old = state.employees.find((e) => e.id === action.employeeId);
+      if (!old) return state;
+      const fresh: Employee = {
+        id: makeId("emp"),
+        name: action.name.trim() || "Novo vendedor",
+        pin: action.pin,
+        meta: Math.max(0, action.meta),
+        commissionPct: Math.max(0, Math.min(90, action.commissionPct)),
+        soldTotal: 0,
+        commissionTotal: 0,
+        createdAt: Date.now(),
+      };
+      const chats: Record<string, WhatsAppChat[]> = { ...state.chats };
+      delete chats[old.id];
+      chats[fresh.id] = [];
+      const entry = logEntry(
+        "Sistema",
+        0,
+        0,
+        `Troca/Reinicialização de conta: ${old.name} → ${fresh.name} — histórico individual, vendas acumuladas, meta, comissão e conversas do WhatsApp apagados; faturamento histórico geral da loja preservado`,
+      );
+      return {
+        ...state,
+        employees: state.employees.map((e) => (e.id === action.employeeId ? fresh : e)),
+        sales: state.sales.filter((s) => s.employeeId !== action.employeeId),
+        chats,
+        log: [entry, ...state.log],
+      };
+    }
+    case "CHAT_SEND": {
+      const list = state.chats[action.employeeId] ?? [];
+      const msg: WhatsAppMsg = { id: makeId("msg"), from: action.from, text: action.text, time: Date.now() };
+      const nextList: WhatsAppChat[] = list.map((c) =>
+        c.id === action.chatId ? { ...c, messages: [...c.messages, msg], updatedAt: msg.time } : c,
+      );
+      return { ...state, chats: { ...state.chats, [action.employeeId]: nextList } };
+    }
+    case "CHAT_NEW": {
+      const list = state.chats[action.employeeId] ?? [];
+      const chat: WhatsAppChat = {
+        id: makeId("chat"),
+        customer: action.customer.trim() || "Novo cliente",
+        phone: action.phone.replace(/\D/g, ""),
+        messages: [],
+        updatedAt: Date.now(),
+      };
+      return { ...state, chats: { ...state.chats, [action.employeeId]: [chat, ...list] } };
+    }
+    case "DIVULGA_LOG": {
+      const entry: DivulgaEntry = { id: makeId("div"), time: Date.now(), ...action.entry };
+      return { ...state, divulgaLog: [entry, ...state.divulgaLog] };
+    }
+    case "CUSTOM_PLATFORM_ADD": {
+      const plat: CustomPlatform = {
+        id: makeId("plat"),
+        name: action.name.trim() || "Nova plataforma",
+        feePct: Math.max(0, Math.min(90, action.feePct)),
+        mode: action.mode,
+        color: action.color,
+        createdAt: Date.now(),
+      };
+      const entry = logEntry(
+        "Sistema",
+        0,
+        0,
+        `Nova plataforma conectada: ${plat.name} — taxa ${plat.feePct}% no modo ${plat.mode}, já incluída no Espelho Unificado e no cálculo de preços`,
+      );
+      return { ...state, customPlatforms: [...state.customPlatforms, plat], log: [entry, ...state.log] };
+    }
+    case "CUSTOM_PLATFORM_UPDATE": {
+      const customPlatforms = state.customPlatforms.map((c) => {
+        if (c.id !== action.id) return c;
+        const patch = { ...action.patch };
+        if (patch.feePct != null) patch.feePct = Math.max(0, Math.min(90, patch.feePct));
+        if (patch.name != null && !patch.name.trim()) delete patch.name;
+        return { ...c, ...patch };
+      });
+      return { ...state, customPlatforms };
+    }
+    case "CUSTOM_PLATFORM_REMOVE": {
+      const target = state.customPlatforms.find((c) => c.id === action.id);
+      if (!target) return state;
+      const products = state.products.map((p) => {
+        if (!p.channelPrices?.[action.id]) return p;
+        const channelPrices = { ...p.channelPrices };
+        delete channelPrices[action.id];
+        return { ...p, channelPrices };
+      });
+      const entry = logEntry(
+        "Sistema",
+        0,
+        0,
+        `Plataforma desconectada: ${target.name} — removida do Espelho Unificado`,
+      );
+      return {
+        ...state,
+        customPlatforms: state.customPlatforms.filter((c) => c.id !== action.id),
+        products,
+        log: [entry, ...state.log],
+      };
     }
     case "ORDER_STATUS": {
       const orders = state.orders.map((o) =>
@@ -408,14 +703,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as StoreState;
+        const parsed = JSON.parse(raw) as Partial<StoreState>;
         if (parsed && Array.isArray(parsed.products)) {
-          const s = parsed.settings ?? {};
+          const s = parsed.settings ?? ({} as Partial<Settings>);
+          const seeded = initialState();
           next = {
-            ...initialState(),
+            ...seeded,
             ...parsed,
             products: parsed.products.map(normalizeProduct),
             orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+            employees: Array.isArray(parsed.employees) ? parsed.employees : seeded.employees,
+            sales: Array.isArray(parsed.sales) ? parsed.sales : [],
+            chats: parsed.chats && typeof parsed.chats === "object" ? parsed.chats : {},
+            divulgaLog: Array.isArray(parsed.divulgaLog) ? parsed.divulgaLog : [],
+            customPlatforms: Array.isArray(parsed.customPlatforms) ? parsed.customPlatforms : [],
             settings: {
               ...DEFAULT_SETTINGS,
               ...s,

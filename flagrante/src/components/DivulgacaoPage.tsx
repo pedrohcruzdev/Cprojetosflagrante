@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
 import { HelpCard } from "./HelpCard";
+import { BackHome } from "./BackHome";
 import { TIP_DIVULGACAO } from "@/lib/tips-content";
 import {
   DIVULGACAO_SKU_KEY,
@@ -70,8 +71,8 @@ const VARS_LEGEND: { token: string; meaning: string }[] = [
  * últimas unidades) e envia no WhatsApp (ou copia) com o link direto da vitrine.
  * Nome, tamanhos em estoque (sem grade zerada) e preço entram automaticamente.
  */
-export function DivulgacaoPage({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
-  const { state } = useStore();
+export function DivulgacaoPage({ onNavigate, onHome }: { onNavigate?: (p: PageId) => void; onHome?: () => void }) {
+  const { state, dispatch } = useStore();
   const { products } = state;
   const { push } = useToast();
 
@@ -159,9 +160,26 @@ export function DivulgacaoPage({ onNavigate }: { onNavigate?: (p: PageId) => voi
       setCopied("text");
       window.setTimeout(() => setCopied(null), 1800);
       push("Texto com o link da vitrine copiado — cole no grupo, lista ou Status do WhatsApp");
+      logDivulga("Copiar (Stories/Grupos)");
     } else {
       push("Não foi possível copiar automaticamente — selecione o texto e copie manualmente.", "error");
     }
+  };
+
+  /** Registra no log do patrão toda mensagem de divulgação gerada/disparada */
+  const logDivulga = (channel: string) => {
+    if (!selected || !finalText) return;
+    dispatch({
+      type: "DIVULGA_LOG",
+      entry: {
+        kind: activeTemplate === "novidade" ? "novidade" : activeTemplate === "promo" ? "promocao" : "ultimas",
+        productName: selected.name,
+        channel,
+        author: "Loja (Patrão)",
+        message: finalText,
+        link,
+      },
+    });
   };
 
   const copyLink = async () => {
@@ -179,6 +197,11 @@ export function DivulgacaoPage({ onNavigate }: { onNavigate?: (p: PageId) => voi
       {/* Cabeçalho da função de Divulgação / Mensagens Prontas */}
       <header className="border-b border-zinc-800 bg-black">
         <div className="mx-auto max-w-5xl px-4 pb-5 pt-[72px]">
+          {onHome && (
+            <div className="mb-2 flex justify-end">
+              <BackHome onClick={onHome} />
+            </div>
+          )}
           <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[#D7FF3E]">
             <MegaphoneIcon className="h-3.5 w-3.5" />
             Divulgação rápida com link direto da vitrine
@@ -408,6 +431,7 @@ export function DivulgacaoPage({ onNavigate }: { onNavigate?: (p: PageId) => voi
                       href={finalText ? buildShareWhatsAppUrl(finalText) : undefined}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => logDivulga("WhatsApp")}
                       className="flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-2.5 text-xs font-extrabold text-white transition-all hover:brightness-110 active:scale-[0.98]"
                     >
                       <WhatsAppIcon className="h-4 w-4" />

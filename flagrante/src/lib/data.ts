@@ -1,4 +1,14 @@
-import type { Category, CategoryId, ChannelId, Order, Product } from "./types";
+import type {
+  Category,
+  CategoryId,
+  ChannelId,
+  DivulgaEntry,
+  Employee,
+  Order,
+  Product,
+  Sale,
+  WhatsAppChat,
+} from "./types";
 
 export const CATEGORIES: Category[] = [
   { id: "camisetas", label: "Camisetas" },
@@ -208,7 +218,8 @@ export function seedOrders(now: number): Order[] {
   return [
     mk("Shopee", "CAM-001", "M", "Em rota", 25, "p-cam-001", "Camiseta Oversized Flagrante — Preta", 59.9, "Estoque atualizado em todos os canais"),
     mk("Shein", "TEN-001", "39", "Aguardando envio", 12, "p-ten-001", "Tênis Urban Run Beta — Branco/Cinza", 199.9, "Estoque atualizado em todos os canais"),
-    mk("Mercado Livre", "BON-001", "Único", "Entregue", 185, "p-bon-001", "Boné Dad Hat Aba Reta — Preto", 69.9, "Estoque atualizado em todos os canais"),
+    // Pedido antigo (9 dias atrás): mantém o Boné no Radar de Produtos Parados da demonstração
+    mk("Mercado Livre", "BON-001", "Único", "Entregue", 9 * 1440, "p-bon-001", "Boné Dad Hat Aba Reta — Preto", 69.9, "Estoque atualizado em todos os canais"),
   ];
 }
 
@@ -237,6 +248,156 @@ export function seedLog(now: number) {
       updated: 0,
       paused: 1,
       detail: "Venda no balcão: TEN-002 tamanho 41 (item entrou em últimas peças)",
+    },
+  ];
+}
+
+/** Cores para plataformas extras conectadas pelo patrão */
+const CUSTOM_COLORS = ["#7C3AED", "#0891B2", "#DB2777", "#CA8A04", "#059669", "#2563EB"];
+
+export function customColorOf(index: number): string {
+  return CUSTOM_COLORS[index % CUSTOM_COLORS.length];
+}
+
+/** Contas de demonstração dos funcionários (PIN individual, meta e comissão) */
+export function seedEmployees(now: number): Employee[] {
+  return [
+    {
+      id: "emp-ana",
+      name: "Ana Souza",
+      pin: "1234",
+      meta: 3000,
+      commissionPct: 5,
+      soldTotal: 0,
+      commissionTotal: 0,
+      createdAt: now - 86400000 * 30,
+    },
+    {
+      id: "emp-bruno",
+      name: "Bruno Lima",
+      pin: "4321",
+      meta: 2500,
+      commissionPct: 4,
+      soldTotal: 0,
+      commissionTotal: 0,
+      createdAt: now - 86400000 * 12,
+    },
+  ];
+}
+
+/** Vendas de demonstração já vinculadas aos funcionários (balcão / WhatsApp) */
+export function seedSales(now: number): Sale[] {
+  const mk = (
+    employeeId: string,
+    employeeName: string,
+    origin: Sale["origin"],
+    productId: string,
+    sku: string,
+    productName: string,
+    size: string,
+    listPrice: number,
+    finalPrice: number,
+    mode: Sale["mode"],
+    commissionPct: number,
+    minutesAgo: number,
+    customer?: string,
+  ): Sale => ({
+    id: uid("vda"),
+    time: now - minutesAgo * 60000,
+    employeeId,
+    employeeName,
+    origin,
+    productId,
+    sku,
+    productName,
+    size,
+    qty: 1,
+    listPrice,
+    finalPrice,
+    mode,
+    commission: Math.round(finalPrice * commissionPct) / 100,
+    customer,
+  });
+
+  return [
+    mk("emp-ana", "Ana Souza", "Balcão", "p-cam-001", "CAM-001", "Camiseta Oversized Flagrante — Preta", "M", 59.9, 59.9, "normal", 5, 150),
+    mk("emp-bruno", "Bruno Lima", "WhatsApp", "p-cam-002", "CAM-002", "Camiseta Vintage Garavelo — Off-White", "P", 49.9, 44.9, "manual", 4, 95, "Juliana Prado"),
+    mk("emp-ana", "Ana Souza", "Balcão", "p-ten-001", "TEN-001", "Tênis Urban Run Beta — Branco/Cinza", "39", 199.9, 199.9, "normal", 5, 40),
+  ];
+}
+
+/** Conversas de WhatsApp de demonstração, separadas por funcionário */
+export function seedChats(now: number): Record<string, WhatsAppChat[]> {
+  const msg = (from: WhatsAppChat["messages"][number]["from"], text: string, minutesAgo: number) => ({
+    id: uid("msg"),
+    from,
+    text,
+    time: now - minutesAgo * 60000,
+  });
+
+  return {
+    "emp-ana": [
+      {
+        id: uid("chat"),
+        customer: "Marina Alves",
+        phone: "5562988887777",
+        updatedAt: now - 8 * 60000,
+        messages: [
+          msg("customer", "Oi! Vi a camiseta preta oversized na vitrine, ainda tem tamanho M?", 32),
+          msg("employee", "Oi Marina! Tem sim — M e GG ainda disponíveis. É a CAM-001, R$ 59,90.", 30),
+          msg("customer", "Perfeito! Consigo retirar hoje no Garavelo?", 12),
+          msg("employee", "Consegue! Guardo uma M no seu nome até as 18h. Link da peça: ", 8),
+        ],
+      },
+      {
+        id: uid("chat"),
+        customer: "Carlos Mendes",
+        phone: "5562977776666",
+        updatedAt: now - 66 * 60000,
+        messages: [
+          msg("customer", "Boa tarde, o conjunto moletom cinza chegou?", 70),
+          msg("employee", "Boa tarde Carlos! Esse modelo esgotou — novo lote chega na semana que vem. Posso te avisar?", 66),
+        ],
+      },
+    ],
+    "emp-bruno": [
+      {
+        id: uid("chat"),
+        customer: "Juliana Prado",
+        phone: "5562966665555",
+        updatedAt: now - 20 * 60000,
+        messages: [
+          msg("customer", "A camiseta off-white tem P?", 25),
+          msg("employee", "Tenho sim, Juliana! R$ 49,90 — consigo fazer R$ 44,90 levando hoje.", 22),
+          msg("customer", "Fechado, quero!", 20),
+        ],
+      },
+    ],
+  };
+}
+
+/** Log inicial de divulgação para o Painel do Patrão abrir com conteúdo */
+export function seedDivulgaLog(now: number): DivulgaEntry[] {
+  return [
+    {
+      id: uid("div"),
+      time: now - 1000 * 60 * 55,
+      kind: "ultimas",
+      productName: "Tênis Slip-On Essential — Preto",
+      channel: "WhatsApp",
+      author: "Loja (Patrão)",
+      message: "Última unidade 41 — queima flash com link da vitrine enviado para a lista VIP",
+      link: "/",
+    },
+    {
+      id: uid("div"),
+      time: now - 1000 * 60 * 130,
+      kind: "novidade",
+      productName: "Boné Dad Hat Aba Reta — Preto",
+      channel: "WhatsApp",
+      author: "Loja (Patrão)",
+      message: "Novidade divulgada nos grupos: boné aba reta R$ 69,90 com link da vitrine",
+      link: "/",
     },
   ];
 }

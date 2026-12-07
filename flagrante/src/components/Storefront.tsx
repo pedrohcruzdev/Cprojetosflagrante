@@ -6,11 +6,12 @@ import { CATEGORIES, STORE_NAME, STORE_SEAL, STORE_PLACE } from "@/lib/data";
 import { totalStock } from "@/lib/format";
 import { ProductCard } from "./ProductCard";
 import { HelpCard } from "./HelpCard";
+import { BackHome } from "./BackHome";
 import { TIP_VITRINE } from "@/lib/tips-content";
 import { buildGeneralWhatsAppUrl } from "@/lib/whatsapp";
 import { SearchIcon, MapPinIcon, ZapLiveIcon, WhatsAppIcon, InstagramIcon } from "./icons";
 
-export function Storefront() {
+export function Storefront({ onHome }: { onHome?: () => void }) {
   const { state } = useStore();
   const { products, settings } = state;
 
@@ -61,6 +62,7 @@ export function Storefront() {
             <MapPinIcon className="h-3.5 w-3.5" />
             {STORE_PLACE}
           </div>
+          {onHome && <BackHome onClick={onHome} />}
           <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
             <a
               href={buildGeneralWhatsAppUrl(settings.whatsappNumber)}

@@ -1,4 +1,13 @@
-import type { CategoryId, ChannelId, ChannelMode, Product, Promo, Settings } from "./types";
+import type {
+  CategoryId,
+  ChannelId,
+  ChannelMode,
+  CustomPlatform,
+  PlatformStatus,
+  Product,
+  Promo,
+  Settings,
+} from "./types";
 
 /** Margem de lucro padrão (%) por tipo de peça — editável na página Taxas & Preços */
 export const DEFAULT_CATEGORY_MARGIN: Record<CategoryId, number> = {
@@ -77,7 +86,7 @@ export function channelModeOf(settings: Pick<Settings, "channelMode">, channel: 
  */
 export function channelPriceOf(
   p: Pick<Product, "price" | "channelPrices">,
-  channel: ChannelId,
+  channel: string,
   pct: number,
   mode: ChannelMode = "acrescentar",
 ): number {
@@ -93,7 +102,7 @@ export function channelPriceOf(
  */
 export function channelPromoPriceOf(
   p: Pick<Product, "price" | "channelPrices" | "promo">,
-  channel: ChannelId,
+  channel: string,
   pct: number,
   mode: ChannelMode = "acrescentar",
 ): number | null {
@@ -136,7 +145,7 @@ export interface ChannelSellingPrice {
 /** Preço de venda do canal neste momento: promo unificada ativa → preço promocional protegido */
 export function channelSellingPriceOf(
   p: Pick<Product, "price" | "channelPrices" | "promo">,
-  channel: ChannelId,
+  channel: string,
   pct: number,
   mode: ChannelMode = "acrescentar",
 ): ChannelSellingPrice {
@@ -161,7 +170,7 @@ export function nextCharm90(x: number): number {
 
 export function isManualChannelPrice(
   p: Pick<Product, "channelPrices">,
-  channel: ChannelId,
+  channel: string,
 ): boolean {
   const v = p.channelPrices?.[channel];
   return typeof v === "number" && v > 0;
@@ -258,4 +267,96 @@ export function extractColor(name: string): string {
   const m = name.split("—");
   if (m.length > 1) return m[m.length - 1].trim();
   return "Padrão";
+}
+
+/** Timestamp do início do dia atual (00:00) — usado nas vendas de hoje */
+export function startOfToday(): number {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * Converte o que o lojista digitou em número: aceita "59,90", "59.90",
+ * "1.299,90", "1299.90", "49" — sem surpresa de separador de milhar.
+ */
+export function parseTypedNumber(raw: string): number {
+  const s = String(raw ?? "").trim();
+  if (!s) return NaN;
+  if (s.includes(",")) return Number(s.replace(/\./g, "").replace(",", "."));
+  const m = s.match(/^(\d+)[.](\d{1,2})$/);
+  if (m) return Number(s);
+  return Number(s.replace(/\./g, ""));
+}
+
+/** Formata um número para o campo digitável brasileiro: 59.9 → "59,90" */
+export function typedFromNumber(n: number): string {
+  return n.toFixed(2).replace(".", ",");
+}
+
+/**
+ * Status do produto em uma plataforma, calculado do estoque único:
+ * - Esgotado: sem nenhuma unidade;
+ * - Em Promoção: promoção unificada ativa com estoque;
+ * - Pausado: marketplace com estoque abaixo do mínimo de publicação;
+ * - Ativo: disponível para venda.
+ */
+export function platformStatusOf(
+  p: Pick<Product, "stock" | "promo">,
+  opts: { isVitrine?: boolean; minStock?: number },
+): PlatformStatus {
+  const stock = Object.values(p.stock).reduce((a, b) => a + b, 0);
+  if (stock === 0) return "Esgotado";
+  if (p.promo?.active && p.promo.price > 0) return "Em Promoção";
+  const min = opts.minStock ?? 3;
+  if (!opts.isVitrine && stock < min) return "Pausado";
+  return "Ativo";
+}
+
+/** Especificação de exibição de uma plataforma (canais fixos + extras conectadas) */
+export interface PlatformSpec {
+  id: string;
+  name: string;
+  feePct: number;
+  mode: ChannelMode;
+  color: string;
+  isVitrine: boolean;
+  isCustom: boolean;
+}
+
+/** Lista completa de plataformas para o Espelho Unificado (fixas + extras do patrão) */
+export function platformSpecsOf(
+  channels: { id: ChannelId; name: string; feePct: number; color: string }[],
+  custom: CustomPlatform[],
+  settings: Pick<Settings, "channelPct" | "channelMode">,
+): PlatformSpec[] {
+  const fixed: PlatformSpec[] = channels.map((c) => ({
+    id: c.id,
+    name: c.name,
+    feePct: channelPctOf(settings, c.id),
+    mode: channelModeOf(settings, c.id),
+    color: c.color,
+    isVitrine: false,
+    isCustom: false,
+  }));
+  const extras: PlatformSpec[] = custom.map((c) => ({
+    id: c.id,
+    name: c.name,
+    feePct: c.feePct,
+    mode: c.mode,
+    color: c.color,
+    isVitrine: false,
+    isCustom: true,
+  }));
+  return fixed.concat(extras);
+}
+
+/** Preço praticado em uma plataforma do Espelho (Vitrine usa preço da loja/promo) */
+export function platformPriceOf(
+  p: Pick<Product, "price" | "channelPrices" | "promo">,
+  spec: PlatformSpec,
+  isVitrine: boolean,
+): number {
+  if (isVitrine) return vitrinePriceOf(p);
+  return channelSellingPriceOf(p, spec.id, spec.feePct, spec.mode).price;
 }

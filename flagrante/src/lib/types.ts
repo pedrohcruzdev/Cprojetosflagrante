@@ -9,8 +9,19 @@ export type ChannelId = "shopee" | "shein" | "ml" | "instagram";
  */
 export type ChannelMode = "acrescentar" | "compensar";
 
-/** Canal por onde o pedido entrou (nomes de exibição) */
-export type OrderChannel = "Shopee" | "Shein" | "Mercado Livre" | "Instagram" | "Balcão";
+/**
+ * Canal por onde o pedido entrou (nomes de exibição).
+ * Inclui "WhatsApp" (venda pelo atendimento do funcionário) e aceita o nome de
+ * plataformas extras conectadas pelo patrão (string dinâmica).
+ */
+export type OrderChannel =
+  | "Shopee"
+  | "Shein"
+  | "Mercado Livre"
+  | "Instagram"
+  | "Balcão"
+  | "WhatsApp"
+  | (string & {});
 
 export type OrderStatus = "Aguardando envio" | "Em rota" | "Entregue";
 
@@ -42,8 +53,8 @@ export interface Product {
   cost?: number;
   /** margem de lucro % deste produto (sobrescreve a margem padrão da categoria) */
   marginPct?: number;
-  /** preço manual por canal; ausente/null = ajuste automático pela taxa do canal */
-  channelPrices?: Partial<Record<ChannelId, number | null>>;
+  /** preço manual por canal; ausente/null = ajuste automático pela taxa do canal (aceita plataformas extras conectadas) */
+  channelPrices?: Partial<Record<string, number | null>>;
   /** promoção de queima (selo QUEIMA / ÚLTIMAS UNIDADES na vitrine) */
   promo?: Promo;
   image: string;
@@ -62,7 +73,9 @@ export type SyncOrigin =
   | "Shopee"
   | "Shein"
   | "Mercado Livre"
-  | "Instagram";
+  | "Instagram"
+  | "WhatsApp"
+  | (string & {});
 
 export interface SyncLogEntry {
   id: string;
@@ -88,9 +101,106 @@ export interface Order {
   status: OrderStatus;
   /** texto do feed unificado: o que aconteceu com o estoque após a venda */
   note: string;
+  /** venda fechada por um funcionário (Balcão ou WhatsApp dele) */
+  employeeId?: string;
+  employeeName?: string;
+  /** nome do cliente quando a venda veio do WhatsApp do funcionário */
+  customer?: string;
+  /** como o preço foi fechado: preço vigente (normal) ou desconto manual avulso */
+  saleMode?: SaleMode;
+  /** preço de tabela/vigente no momento da venda (para comparar com o fechado) */
+  listPrice?: number;
+}
+
+/** Origem da venda feita pelo funcionário */
+export type SaleOrigin = "Balcão" | "WhatsApp";
+
+/** Como o preço da venda foi fechado */
+export type SaleMode = "normal" | "manual";
+
+/** Venda vinculada a um funcionário (balcão ou WhatsApp dele) com comissão calculada */
+export interface Sale {
+  id: string;
+  time: number;
+  employeeId: string;
+  employeeName: string;
+  origin: SaleOrigin;
+  productId: string;
+  sku: string;
+  productName: string;
+  size: string;
+  qty: number;
+  /** preço vigente (tabela/promo) no momento */
+  listPrice: number;
+  /** valor fechado com o cliente (igual ao vigente quando saiu no Preço Normal) */
+  finalPrice: number;
+  mode: SaleMode;
+  /** comissão gerada: finalPrice × commissionPct do funcionário */
+  commission: number;
+  customer?: string;
+}
+
+/** Conta do funcionário/vendedor (senha/PIN próprio, meta e comissão) */
+export interface Employee {
+  id: string;
+  name: string;
+  /** PIN numérico individual de 4 dígitos */
+  pin: string;
+  /** meta de vendas do período (R$) */
+  meta: number;
+  /** % de comissão sobre o valor real vendido */
+  commissionPct: number;
+  /** total vendido acumulado desde o cadastro (zera no Reiniciar Funcionário) */
+  soldTotal: number;
+  /** comissão acumulada desde o cadastro */
+  commissionTotal: number;
+  createdAt: number;
+}
+
+export interface WhatsAppMsg {
+  id: string;
+  from: "employee" | "customer";
+  text: string;
+  time: number;
+}
+
+/** Conversa do WhatsApp do funcionário (histórico separado entre vendedores) */
+export interface WhatsAppChat {
+  id: string;
+  customer: string;
+  phone: string;
+  messages: WhatsAppMsg[];
+  updatedAt: number;
+}
+
+export type DivulgaKind = "novidade" | "promocao" | "ultimas" | "produto";
+
+/** Registro de cada mensagem de divulgação gerada/disparada (log do patrão) */
+export interface DivulgaEntry {
+  id: string;
+  time: number;
+  kind: DivulgaKind;
+  productName: string;
+  /** canal usado: WhatsApp, Stories/Copy, conversa do funcionário… */
+  channel: string;
+  author: string;
+  message: string;
+  link: string;
+}
+
+/** Plataforma extra conectada pelo patrão na Tela Principal */
+export interface CustomPlatform {
+  id: string;
+  name: string;
+  feePct: number;
+  mode: ChannelMode;
+  color: string;
+  createdAt: number;
 }
 
 export interface Settings {
+  /** Senha do Patrão (Administrador) — protege configurações e alterações críticas */
+  bossPassword: string;
   /** true = esconder produtos esgotados da vitrine; false = exibir marcados como Esgotado */
   hideSoldOut: boolean;
   /** estoque mínimo por variante para publicar em marketplace */
@@ -122,6 +232,16 @@ export interface StoreState {
   log: SyncLogEntry[];
   settings: Settings;
   credentials: Credentials;
+  /** contas dos funcionários (abas individuais com PIN, meta e comissão) */
+  employees: Employee[];
+  /** histórico de vendas fechadas por funcionários (balcão / WhatsApp) */
+  sales: Sale[];
+  /** conversas de WhatsApp por funcionário (employeeId -> chats) */
+  chats: Record<string, WhatsAppChat[]>;
+  /** log das mensagens de divulgação geradas/disparadas */
+  divulgaLog: DivulgaEntry[];
+  /** plataformas extras conectadas pelo patrão além dos canais fixos */
+  customPlatforms: CustomPlatform[];
 }
 
 export interface ImportRow {
@@ -148,6 +268,49 @@ export type StoreAction =
       origin: SyncOrigin;
       detail: string;
     }
+  | {
+      type: "SALE_CREATE";
+      productId: string;
+      size: string;
+      origin: SaleOrigin;
+      employeeId: string;
+      /** valor fechado com o cliente (vigente ou desconto manual) */
+      finalPrice: number;
+      mode: SaleMode;
+      customer?: string;
+    }
+  | {
+      type: "EMPLOYEE_ADD";
+      name: string;
+      pin: string;
+      meta: number;
+      commissionPct: number;
+    }
+  | {
+      type: "EMPLOYEE_UPDATE";
+      employeeId: string;
+      patch: Partial<Pick<Employee, "name" | "pin" | "meta" | "commissionPct">>;
+    }
+  | {
+      type: "EMPLOYEE_RESET";
+      employeeId: string;
+      name: string;
+      pin: string;
+      meta: number;
+      commissionPct: number;
+    }
+  | {
+      type: "CHAT_SEND";
+      employeeId: string;
+      chatId: string;
+      from: WhatsAppMsg["from"];
+      text: string;
+    }
+  | { type: "CHAT_NEW"; employeeId: string; customer: string; phone: string }
+  | { type: "DIVULGA_LOG"; entry: Omit<DivulgaEntry, "id" | "time"> }
+  | { type: "CUSTOM_PLATFORM_ADD"; name: string; feePct: number; mode: ChannelMode; color: string }
+  | { type: "CUSTOM_PLATFORM_UPDATE"; id: string; patch: Partial<Pick<CustomPlatform, "name" | "feePct" | "mode">> }
+  | { type: "CUSTOM_PLATFORM_REMOVE"; id: string }
   | { type: "PRODUCT_ADD"; product: Product; detail: string; origin?: SyncOrigin }
   | {
       type: "PHOTO_SET";
@@ -188,3 +351,6 @@ export type StoreAction =
   | { type: "LOG_ADD"; entry: Omit<SyncLogEntry, "id" | "time"> }
   | { type: "LOG_CLEAR" }
   | { type: "RESET" };
+
+/** Status de um produto em uma plataforma específica */
+export type PlatformStatus = "Ativo" | "Em Promoção" | "Pausado" | "Esgotado";

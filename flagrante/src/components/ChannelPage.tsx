@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
 import { OrderList } from "./OrderList";
 import { HelpCard } from "./HelpCard";
+import { BackHome } from "./BackHome";
 import type { PageId } from "./NavBar";
 import { channelConfig, categoryLabel } from "@/lib/data";
 import {
@@ -36,9 +37,10 @@ const TIP_BY_CHANNEL: Record<ChannelId, HelpContent> = {
 interface ChannelPageProps {
   channel: ChannelId;
   onNavigate: (p: PageId) => void;
+  onHome?: () => void;
 }
 
-export function ChannelPage({ channel, onNavigate }: ChannelPageProps) {
+export function ChannelPage({ channel, onNavigate, onHome }: ChannelPageProps) {
   const { state, dispatch } = useStore();
   const { products, orders, settings } = state;
   const { push } = useToast();
@@ -217,6 +219,7 @@ export function ChannelPage({ channel, onNavigate }: ChannelPageProps) {
                 </a>
               </div>
             )}
+            {onHome && <BackHome onClick={onHome} className="shrink-0" />}
           </div>
 
           {/* KPIs do canal */}

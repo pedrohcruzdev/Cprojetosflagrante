@@ -3,12 +3,13 @@
 import type { Order, OrderStatus } from "@/lib/types";
 import { TruckIcon } from "./icons";
 
-export const CHANNEL_BADGE: Record<Order["channel"], string> = {
+export const CHANNEL_BADGE: Record<string, string> = {
   Shopee: "border-[#EE4D2D]/40 bg-[#EE4D2D]/10 text-[#ffa07a]",
   Shein: "border-white/40 bg-white/10 text-white",
   "Mercado Livre": "border-[#FFE600]/40 bg-[#FFE600]/10 text-[#FFE600]",
   Instagram: "border-[#E1306C]/40 bg-[#E1306C]/10 text-[#ff8ab5]",
   Balcão: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300",
+  WhatsApp: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
 };
 
 export const STATUS_STYLE: Record<OrderStatus, string> = {

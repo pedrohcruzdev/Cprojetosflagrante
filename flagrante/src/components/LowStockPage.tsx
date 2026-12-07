@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
 import { HelpCard } from "./HelpCard";
+import { BackHome } from "./BackHome";
 import { TIP_PROMOCOES, TIP_PROMO_UNIFICADA } from "@/lib/tips-content";
 import { CHANNELS } from "@/lib/data";
 import {
@@ -30,7 +31,13 @@ const CHIP_DESCONTOS = [10, 20, 30, 40];
  * e replica nas plataformas com proteção de margem; desligar na loja (ou esgotar o
  * estoque) desativa em todos os canais automaticamente.
  */
-export function LowStockPage({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
+export function LowStockPage({
+  onNavigate,
+  onHome,
+}: {
+  onNavigate?: (p: PageId) => void;
+  onHome?: () => void;
+}) {
   const { state, dispatch } = useStore();
   const { products, settings } = state;
   const { push } = useToast();
@@ -113,6 +120,17 @@ export function LowStockPage({ onNavigate }: { onNavigate?: (p: PageId) => void 
       document.body.removeChild(ta);
     }
     push("Legenda copiada — cole nos Stories ou no post do Instagram");
+    dispatch({
+      type: "DIVULGA_LOG",
+      entry: {
+        kind: "ultimas",
+        productName: p.name,
+        channel: "Copiar (Stories/Grupos)",
+        author: "Loja (Patrão)",
+        message: msg,
+        link: vitrineLink(),
+      },
+    });
   };
 
   const sizesLeft = (p: Product) =>
@@ -133,6 +151,11 @@ export function LowStockPage({ onNavigate }: { onNavigate?: (p: PageId) => void 
     <div className="min-h-screen bg-zinc-950 pb-16 text-white">
       <header className="border-b border-zinc-800 bg-black">
         <div className="mx-auto max-w-5xl px-4 pb-5 pt-[72px]">
+          {onHome && (
+            <div className="mb-2 flex justify-end">
+              <BackHome onClick={onHome} />
+            </div>
+          )}
           <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[#D7FF3E]">
             <BoltIcon className="h-3.5 w-3.5" />
             Ativação automática com proteção de margem

@@ -2,10 +2,9 @@
 
 import React from "react";
 import { useStore } from "@/lib/store";
-import type { SyncOrigin } from "@/lib/types";
 import { ClockIcon, TrashIcon } from "./icons";
 
-const ORIGIN_STYLES: Record<SyncOrigin, string> = {
+const ORIGIN_STYLES: Record<string, string> = {
   API: "border-sky-400/40 bg-sky-400/10 text-sky-300",
   Planilha: "border-violet-400/40 bg-violet-400/10 text-violet-300",
   Balcão: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300",
@@ -16,6 +15,7 @@ const ORIGIN_STYLES: Record<SyncOrigin, string> = {
   Shein: "border-white/40 bg-white/10 text-white",
   "Mercado Livre": "border-[#FFE600]/40 bg-[#FFE600]/10 text-[#FFE600]",
   Instagram: "border-[#E1306C]/40 bg-[#E1306C]/10 text-[#ff8ab5]",
+  WhatsApp: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
 };
 
 /** Log técnico de sincronização (API, planilha, balcão, canais e sistema) */
