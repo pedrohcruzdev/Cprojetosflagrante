@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "../toast";
 import { HelpCard } from "../HelpCard";
+import { AuditCard } from "./AuditCard";
 import { brl, parseTypedNumber, startOfToday } from "@/lib/format";
 import { TIP_EQUIPE, TIP_TROCAR_FUNCIONARIO } from "@/lib/tips-content";
 import type { Employee } from "@/lib/types";
@@ -48,6 +49,9 @@ export function TeamTab() {
         </button>
       </div>
       <HelpCard {...TIP_EQUIPE} />
+
+      {/* Auditoria antifraude: vendas lançadas sem leitura de etiqueta (por funcionário) */}
+      <AuditCard />
 
       {addOpen && (
         <EmployeeForm

@@ -54,7 +54,7 @@ export function OrderList({ orders, emptyText, onAdvance }: OrderListProps) {
             className="flex flex-col gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 lg:flex-row lg:items-center lg:gap-3"
           >
             <span className="shrink-0 font-mono text-[11px] text-zinc-500">
-              {new Date(o.time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+              {new Date(o.time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}
             </span>
             <span
               className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${CHANNEL_BADGE[o.channel]}`}

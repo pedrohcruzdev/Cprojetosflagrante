@@ -10,7 +10,7 @@ import {
   priceFromCost,
   totalStock,
 } from "@/lib/format";
-import { CATEGORIES, guessCategoryFromSku, makeId } from "@/lib/data";
+import { CATEGORIES, guessCategoryFromSku, makeId, normBarcode, uniqueBarcode } from "@/lib/data";
 import { photoModeLabel, resolvePhoto, type PhotoChoice } from "@/lib/photo";
 import type { CategoryId, Product } from "@/lib/types";
 import { PhotoPicker } from "./PhotoPicker";
@@ -64,6 +64,8 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
   const [newMargin, setNewMargin] = useState("");
   const [newSizes, setNewSizes] = useState("P,M,G,GG");
   const [newQty, setNewQty] = useState(1);
+  /** código de barras da etiqueta (opcional — pode ser gerado para peça sem etiqueta de fábrica) */
+  const [newBarcode, setNewBarcode] = useState("");
   /** quantidade por tamanho: tamanho -> unidades (ausente = usa a quantidade padrão) */
   const [sizeQtys, setSizeQtys] = useState<Record<string, number>>({});
   const [photo, setPhoto] = useState<PhotoChoice>({ mode: "reserva" });
@@ -122,6 +124,7 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
     setNewSizes("P,M,G,GG");
     setSizeQtys({});
     setNewCategory("camisetas");
+    setNewBarcode("");
     setPhoto({ mode: "reserva" });
   };
 
@@ -199,12 +202,21 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
     const stock: Record<string, number> = {};
     sizeList.forEach((s) => (stock[s] = Math.max(0, sizeQtys[s] ?? newQty)));
     const totalUnits = sizeList.reduce((a, s) => a + Math.max(0, sizeQtys[s] ?? newQty), 0);
+    const code = normBarcode(newBarcode);
+    const dupe = code
+      ? products.find((p) => p.barcode === code || normBarcode(p.sku) === code)
+      : undefined;
+    if (dupe) {
+      push(`O código ${code} já está vinculado a ${dupe.sku} (${dupe.name}). Use outro ou gere um código novo.`, "error");
+      return;
+    }
     const marginIsOverride =
       newMargin.trim() !== "" &&
       Number.isFinite(Number(newMargin.replace(/\./g, "").replace(",", ".")));
     const product: Product = {
       id: makeId("p"),
       sku: unknownSku,
+      ...(code ? { barcode: code } : {}),
       name: nameTrim,
       category: newCategory,
       price,
@@ -221,7 +233,7 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
       detail: `Bipe — SKU novo: ${unknownSku} (${nameTrim}) — custo ${brl(cost)} + margem ${newMarginEffective}% = ${brl(price)}, preços dos canais calculados na hora — ${sizeList.length} tamanho(s), ${totalUnits} un. no total — foto ${photoModeLabel(photo)} vinculada`,
     });
     push(
-      `SKU novo cadastrado: ${unknownSku} — custo ${brl(cost)} + margem ${newMarginEffective}% = ${brl(price)} na loja, canais já calculados`,
+      `SKU novo cadastrado: ${unknownSku} — custo ${brl(cost)} + margem ${newMarginEffective}% = ${brl(price)} na loja, canais já calculados${code ? ` • código de barras ${code} pronto para o leitor do balcão` : ""}`,
     );
     reset();
     resetNewForm();
@@ -447,6 +459,32 @@ export function SkuScanEntry({ className = "" }: { className?: string }) {
                   }}
                   className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-[#D7FF3E]"
                 />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="mb-1 block text-[11px] font-bold text-zinc-400">
+                  Código de Barras / SKU da etiqueta (opcional — usado pelo leitor do balcão)
+                </span>
+                <div className="flex gap-2">
+                  <input
+                    value={newBarcode}
+                    onChange={(e) => setNewBarcode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
+                    placeholder="Bipe ou digite o código da etiqueta (ex.: 7891234567890)"
+                    inputMode="text"
+                    className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-sm tracking-wider text-white outline-none placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-zinc-500 focus:border-[#D7FF3E]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setNewBarcode(uniqueBarcode(products))}
+                    title="Gerar um código EAN-13 único para peça sem etiqueta de fábrica"
+                    className="shrink-0 rounded-lg border border-[#D7FF3E]/50 bg-[#D7FF3E]/10 px-3.5 py-2 text-xs font-extrabold text-[#D7FF3E] transition-colors hover:bg-[#D7FF3E]/20"
+                  >
+                    Gerar código
+                  </button>
+                </div>
+                <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
+                  Peça sem etiqueta de fábrica? Gere um EAN-13 único (prefixo 789), imprima na etiqueta própria e o
+                  leitor do balcão reconhece na hora da venda.
+                </p>
               </label>
             </div>
 

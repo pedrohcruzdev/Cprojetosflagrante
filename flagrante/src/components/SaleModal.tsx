@@ -4,8 +4,15 @@ import React, { useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
 import { brl, parseTypedNumber, typedFromNumber } from "@/lib/format";
-import type { Employee, Product, SaleOrigin } from "@/lib/types";
-import { KeyIcon, BoltIcon, CheckIcon } from "./icons";
+import type { Employee, Product, SaleOrigin, SaleScanMode } from "@/lib/types";
+import { KeyIcon, BoltIcon, CheckIcon, ScanBarcodeIcon, AlertIcon } from "./icons";
+
+/** Contexto de auditoria da entrada da peça (etiqueta lida x lançamento manual) */
+export interface SaleAuditContext {
+  scanMode: SaleScanMode;
+  manualReason?: string;
+  manualPhoto?: string;
+}
 
 /**
  * Fechamento de venda do funcionário (Balcão ou WhatsApp dele).
@@ -24,6 +31,7 @@ export function SaleModal({
   origin,
   employee,
   customer,
+  audit,
   onClose,
 }: {
   product: Product;
@@ -32,11 +40,20 @@ export function SaleModal({
   employee: Employee;
   /** nome do cliente (venda no WhatsApp) */
   customer?: string;
+  /** auditoria da entrada: etiqueta lida ou lançamento sem leitura (motivo/foto) */
+  audit?: SaleAuditContext;
   onClose: () => void;
 }) {
   const { dispatch } = useStore();
   const { push } = useToast();
   const stock = product.stock[size] ?? 0;
+
+  /** modo de leitura: explícito pelo fluxo do balcão, ou remota (WhatsApp) = sem etiqueta física */
+  const scanMode: SaleScanMode = audit?.scanMode ?? (origin === "WhatsApp" ? "manual" : "etiqueta");
+  const manualReason =
+    audit?.manualReason ??
+    (scanMode === "manual" && origin === "WhatsApp" ? "Venda remota pelo WhatsApp (sem etiqueta física)" : undefined);
+  const manualPhoto = audit?.manualPhoto;
 
   /** preço vigente: promocional quando a peça está em promoção na vitrine */
   const vigente = useMemo(
@@ -79,11 +96,13 @@ export function SaleModal({
       finalPrice: Math.round(parsed * 100) / 100,
       mode: manual ? "manual" : "normal",
       customer,
+      scanMode,
+      ...(scanMode === "manual" ? { manualReason, ...(manualPhoto ? { manualPhoto } : {}) } : {}),
     });
     push(
       `Venda registrada (${origin}): 1x ${product.name} (${size}) por ${brl(parsed)} — ${
         manual ? "desconto manual" : "preço normal"
-      } • estoque atualizado em todas as plataformas • comissão ${brl(commissionPreview)}`,
+      } • ${scanMode === "manual" ? "Venda Sem Leitura — vai para a conferência do patrão" : "Etiqueta Lida ✓"} • estoque atualizado em todas as plataformas • comissão ${brl(commissionPreview)}`,
     );
     onClose();
   };
@@ -109,6 +128,36 @@ export function SaleModal({
             <b className="text-red-400">esgotado</b>
           )}
         </p>
+
+        {/* Selo de auditoria: como a peça entrou nesta venda */}
+        {scanMode === "etiqueta" ? (
+          <p className="mt-2 flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] font-extrabold text-emerald-300">
+            <ScanBarcodeIcon className="h-3.5 w-3.5" />
+            Etiqueta Lida — entrada confirmada pelo leitor/câmera
+          </p>
+        ) : (
+          <div className="mt-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2">
+            <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-300">
+              <AlertIcon className="h-3.5 w-3.5" />
+              Venda Sem Leitura — vinculada ao seu PIN ({employee.name})
+            </p>
+            <p className="mt-0.5 text-[10px] font-bold text-amber-200/80">Motivo: {manualReason}</p>
+            {manualPhoto && (
+              <div className="mt-2 flex items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={manualPhoto}
+                  alt="Foto da etiqueta/peça registrada na auditoria"
+                  className="h-14 w-14 rounded-lg border border-amber-400/50 object-cover"
+                />
+                <p className="text-[10px] text-amber-200/80">foto da etiqueta/peça anexada à auditoria</p>
+              </div>
+            )}
+            <p className="mt-1 text-[10px] leading-relaxed text-amber-200/70">
+              A venda não trava o caixa: sai normal para o cliente e o patrão confere depois no Painel.
+            </p>
+          </div>
+        )}
 
         {error && (
           <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-[11px] font-bold text-red-300">

@@ -15,6 +15,7 @@ import { STORE_NAME, STORE_PLACE } from "@/lib/data";
 import { TIP_VOLTAR } from "@/lib/tips-content";
 import type { PageId } from "../NavBar";
 import {
+  AlertIcon,
   BoltIcon,
   ChartIcon,
   KeyIcon,
@@ -43,8 +44,14 @@ export function BossPage({
   onHome: () => void;
 }) {
   const { state } = useStore();
-  const { products, orders, employees } = state;
+  const { products, orders, employees, sales } = state;
   const [tab, setTab] = useState<BossTab>("espelho");
+
+  /** vendas sem leitura de etiqueta HOJE aguardando a conferência do patrão */
+  const auditoriaPendente = useMemo(
+    () => sales.filter((s) => s.scanMode === "manual" && s.time >= startOfToday() && s.auditStatus === "pendente").length,
+    [sales],
+  );
 
   const kpis = useMemo(() => {
     const esgotados = products.filter((p) => Object.values(p.stock).reduce((a, b) => a + b, 0) === 0).length;
@@ -90,6 +97,21 @@ export function BossPage({
           </div>
 
           <HelpCard {...TIP_VOLTAR} className="mt-3" />
+
+          {/* Aviso de auditoria pendente (vendas sem leitura de etiqueta) */}
+          {auditoriaPendente > 0 && (
+            <button
+              onClick={() => setTab("equipe")}
+              className="mt-2 flex w-full items-center gap-2 rounded-xl border border-amber-400/60 bg-amber-400/10 px-3.5 py-2.5 text-left transition-colors hover:bg-amber-400/20"
+              title="Abrir Equipe & Acessos para conferir as vendas sem leitura de etiqueta"
+            >
+              <AlertIcon className="h-4 w-4 shrink-0 text-amber-300" />
+              <p className="text-[11px] font-extrabold text-amber-200">
+                {auditoriaPendente} venda(s) sem leitura de etiqueta HOJE aguardando a sua conferência — clique para
+                aprovar ou contestar na aba <b className="text-amber-300">Equipe &amp; Acessos</b>.
+              </p>
+            </button>
+          )}
         </div>
       </header>
 

@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
 import { brl, categoryMarginOf, parsePrice, priceFromCost } from "@/lib/format";
-import { CATEGORIES, makeId, placeholderImage } from "@/lib/data";
+import { CATEGORIES, makeId, normBarcode, placeholderImage, uniqueBarcode } from "@/lib/data";
 import type { CategoryId, Product } from "@/lib/types";
 import { HelpCard } from "./HelpCard";
 import { TIP_BALCAO } from "@/lib/tips-content";
@@ -179,6 +179,8 @@ function QuickAdd() {
   const [margin, setMargin] = useState("");
   const [sizes, setSizes] = useState("");
   const [qty, setQty] = useState(5);
+  /** código de barras da etiqueta (opcional — pode ser gerado para peça sem etiqueta de fábrica) */
+  const [barcode, setBarcode] = useState("");
   /** quantidade por tamanho: tamanho -> unidades (ausente = usa a quantidade padrão) */
   const [sizeQtys, setSizeQtys] = useState<Record<string, number>>({});
 
@@ -229,11 +231,20 @@ function QuickAdd() {
     sizeList.forEach((s) => (stock[s] = Math.max(0, sizeQtys[s] ?? qty)));
     const totalUnits = sizeList.reduce((a, s) => a + Math.max(0, sizeQtys[s] ?? qty), 0);
     const sku = `EXP-${makeId("x").slice(2, 8).toUpperCase()}`;
+    const code = normBarcode(barcode);
+    const dupe = code
+      ? state.products.find((p) => p.barcode === code || normBarcode(p.sku) === code)
+      : undefined;
+    if (dupe) {
+      push(`O código ${code} já está vinculado a ${dupe.sku} (${dupe.name}). Use outro ou gere um código novo.`, "error");
+      return;
+    }
     const marginIsOverride =
       margin.trim() !== "" && Number.isFinite(Number(margin.replace(/\./g, "").replace(",", ".")));
     const product: Product = {
       id: makeId("p"),
       sku,
+      ...(code ? { barcode: code } : {}),
       name: nameTrim,
       category,
       price,
@@ -249,7 +260,7 @@ function QuickAdd() {
       detail: `Cadastro express: ${nameTrim} (${sku}) — custo ${brl(costParsed)} + margem ${marginEffective}% = ${brl(price)}, preços dos canais calculados na hora — ${sizeList.length} tamanho(s), ${totalUnits} un. no total`,
     });
     push(
-      `Produto cadastrado: ${nameTrim} — custo + margem ${marginEffective}% = ${brl(price)} na loja, canais já calculados`,
+      `Produto cadastrado: ${nameTrim} — custo + margem ${marginEffective}% = ${brl(price)} na loja, canais já calculados${code ? ` • código de barras ${code} pronto para o leitor do balcão` : ""}`,
     );
     setName("");
     setCost("");
@@ -257,6 +268,7 @@ function QuickAdd() {
     setSizes("");
     setQty(5);
     setSizeQtys({});
+    setBarcode("");
     setOpen(false);
   };
 
@@ -348,6 +360,32 @@ function QuickAdd() {
             }}
             className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-[#D7FF3E]"
           />
+        </label>
+        <label className="block sm:col-span-2">
+          <span className="mb-1 block text-[11px] font-bold text-zinc-400">
+            Código de Barras / SKU da etiqueta (opcional — usado pelo leitor do balcão)
+          </span>
+          <div className="flex gap-2">
+            <input
+              value={barcode}
+              onChange={(e) => setBarcode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
+              placeholder="Bipe ou digite o código da etiqueta (ex.: 7891234567890)"
+              inputMode="text"
+              className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-sm tracking-wider text-white outline-none placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-zinc-500 focus:border-[#D7FF3E]"
+            />
+            <button
+              type="button"
+              onClick={() => setBarcode(uniqueBarcode(state.products))}
+              title="Gerar um código EAN-13 único para peça sem etiqueta de fábrica"
+              className="shrink-0 rounded-lg border border-[#D7FF3E]/50 bg-[#D7FF3E]/10 px-3.5 py-2 text-xs font-extrabold text-[#D7FF3E] transition-colors hover:bg-[#D7FF3E]/20"
+            >
+              Gerar código
+            </button>
+          </div>
+          <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">
+            Peça sem etiqueta de fábrica? Clique em Gerar código — sai um EAN-13 único (prefixo 789) que o leitor do
+            balcão e a câmera reconhecem na hora da venda.
+          </p>
         </label>
       </div>
 

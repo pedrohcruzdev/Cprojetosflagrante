@@ -173,17 +173,21 @@ function App() {
 
   const employeeName = state.employees.find((e) => e.id === employeeId)?.name;
 
-  if (!hydrated) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-black text-white">
-        <p className="text-4xl font-black uppercase tracking-tight">Flagrante</p>
-        <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#D7FF3E]">Carregando vitrine...</p>
-      </div>
-    );
-  }
-
+  // A UI SEMPRE renderiza (no SSR e no cliente) com os dados do seed determinístico.
+  // O "Carregando vitrine..." é apenas um overlay sobre a interface: some quando o
+  // StoreProvider hidrata, no timeout de 2s, ou via script de segurança do layout —
+  // nunca mais trava o acesso, mesmo com JavaScript bloqueado no ambiente externo.
   return (
     <div className="relative">
+      {!hydrated && (
+        <div
+          id="flagrante-boot"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black text-white"
+        >
+          <p className="text-4xl font-black uppercase tracking-tight">Flagrante</p>
+          <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#D7FF3E]">Carregando vitrine...</p>
+        </div>
+      )}
       <NavBar page={customPage ? "vitrine" : page} onNavigate={navigate} role={role} employeeName={employeeName} onExit={goHome} />
 
       {page === "home" && (

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 const TIPS_KEY = "flagrante.tips.v1";
 
@@ -17,17 +17,20 @@ const TipsContext = createContext<TipsContextValue | null>(null);
  * Inicia ATIVO na demonstração e a escolha do lojista fica salva no navegador.
  */
 export function TipsProvider({ children }: { children: React.ReactNode }) {
-  // Leitura síncrona na inicialização: a UI real só aparece depois da hidratação do
-  // StoreProvider (tela de carregamento), então não há risco de mismatch no SSR.
-  const [showTips, setShowTips] = useState<boolean>(() => {
-    if (typeof window === "undefined") return true;
+  // Valor inicial fixo (true) no servidor e no cliente: sem risco de mismatch de
+  // hidratação. A escolha salva do lojista é aplicada logo após o mount.
+  const [showTips, setShowTips] = useState<boolean>(true);
+
+  useEffect(() => {
     try {
-      return window.localStorage.getItem(TIPS_KEY) !== "off";
+      if (window.localStorage.getItem(TIPS_KEY) === "off") {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setShowTips(false);
+      }
     } catch {
-      // armazenamento indisponível: segue com as dicas ativas
-      return true;
+      // armazenamento indisponível: mantém as dicas ativas
     }
-  });
+  }, []);
 
   const toggleTips = useCallback(() => {
     setShowTips((prev) => {

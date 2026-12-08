@@ -58,3 +58,13 @@ select {
 *::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/*
+ * Rede de segurança anti-travamento: quando o script inline do layout marca
+ * data-boot-hidden no <html>, o overlay "Carregando vitrine..." fica oculto
+ * permanentemente (mesmo que o React o re-renderize sem hidratação concluída).
+ * A UI da vitrine, que sempre renderiza no HTML do servidor, fica visível.
+ */
+[data-boot-hidden="1"] [id="flagrante-boot"] {
+  display: none !important;
+}

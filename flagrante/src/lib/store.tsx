@@ -31,6 +31,7 @@ import {
   WHATSAPP_DEMO_NUMBER,
   CHANNELS,
   makeId,
+  normBarcode,
   placeholderImage,
   randomCredentials,
   seedChats,
@@ -55,6 +56,15 @@ import {
 } from "./format";
 
 const STORAGE_KEY = "flagrante.store.v2";
+
+/**
+ * Base de tempo determinística do seed: meio-dia UTC do dia atual.
+ * Servidor (SSR) e navegador calculam o mesmo valor dentro do mesmo dia UTC,
+ * então o HTML inicial e a primeira renderização do cliente são idênticos —
+ * a vitrine abre com dados completos no HTML, mesmo que o JavaScript do
+ * ambiente externo demore ou seja bloqueado.
+ */
+const DEMO_BASE_TS = Math.floor(Date.now() / 86_400_000) * 86_400_000 + 12 * 3_600_000;
 
 /** Senha do Patrão padrão da demonstração (trocável na aba Configuração do Painel do Patrão) */
 export const DEFAULT_BOSS_PASSWORD = "flagrante";
@@ -116,14 +126,26 @@ function normalizeProduct(p: Product): Product {
   };
 }
 
-/** Estado completo da demonstração — só é chamado no cliente (efeito/handler). */
-function initialState(): StoreState {
-  const now = Date.now();
+/** Estado completo da demonstração. Com `now` determinístico, SSR e cliente
+ *  produzem o mesmo estado na primeira renderização (sem mismatch). */
+function initialState(now: number = DEMO_BASE_TS): StoreState {
   const employees = seedEmployees(now);
   const sales = seedSales(now);
+  // Demonstra a auditoria antifraude: a primeira venda do balcão entra como
+  // "Venda Sem Leitura" pendente de conferência do patrão.
+  const salesWithAudit: Sale[] = sales.map((s, i) =>
+    i === 0
+      ? {
+          ...s,
+          scanMode: "manual",
+          manualReason: "Etiqueta rasgada",
+          auditStatus: "pendente" as const,
+        }
+      : { ...s, scanMode: "etiqueta" },
+  );
   // Totais acumulados de cada funcionário saem das vendas semeadas
   const withTotals = employees.map((e) => {
-    const own = sales.filter((s) => s.employeeId === e.id);
+    const own = salesWithAudit.filter((s) => s.employeeId === e.id);
     return {
       ...e,
       soldTotal: Math.round(own.reduce((a, s) => a + s.finalPrice, 0) * 100) / 100,
@@ -132,8 +154,8 @@ function initialState(): StoreState {
   });
   // Cada venda semeada do time também vira pedido (origem Balcão/WhatsApp),
   // para o faturamento geral, o radar e o feed enxergarem as vendas do posto.
-  const saleOrders: Order[] = sales.map((s) => ({
-    id: makeId("ped"),
+  const saleOrders: Order[] = salesWithAudit.map((s, i) => ({
+    id: `ped-venda-${i + 1}`,
     channel: s.origin,
     productId: s.productId,
     sku: s.sku,
@@ -157,7 +179,7 @@ function initialState(): StoreState {
     settings: DEFAULT_SETTINGS,
     credentials: randomCredentials(),
     employees: withTotals,
-    sales,
+    sales: salesWithAudit,
     chats: seedChats(now),
     divulgaLog: seedDivulgaLog(now),
     customPlatforms: [],
@@ -402,6 +424,14 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
         mode: action.mode,
         commission,
         customer: action.customer,
+        scanMode: action.scanMode ?? "etiqueta",
+        ...(action.scanMode === "manual"
+          ? {
+              manualReason: action.manualReason ?? "Peça sem etiqueta",
+              ...(action.manualPhoto ? { manualPhoto: action.manualPhoto } : {}),
+              auditStatus: "pendente" as const,
+            }
+          : {}),
       };
       const employees = state.employees.map((e) =>
         e.id === emp.id
@@ -420,7 +450,7 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
           action.mode === "normal"
             ? `no Preço Normal ${brl(finalPrice)}`
             : `com Desconto Manual: tabela ${brl(order.listPrice ?? finalPrice)} → fechado ${brl(finalPrice)}`
-        } — baixa no estoque unificado, ${note}${action.customer ? ` • cliente: ${action.customer}` : ""}`,
+        } — ${action.scanMode === "manual" ? `Venda Sem Leitura (${action.manualReason ?? "Peça sem etiqueta"})` : "Etiqueta Lida"} — baixa no estoque unificado, ${note}${action.customer ? ` • cliente: ${action.customer}` : ""}`,
       );
       return {
         ...state,
@@ -430,6 +460,41 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
         employees,
         log: [entry, ...state.log],
       };
+    }
+    case "SALE_AUDIT": {
+      const sales = state.sales.map((s) =>
+        s.id === action.saleId
+          ? { ...s, auditStatus: action.status, ...(action.note ? { auditNote: action.note } : {}) }
+          : s,
+      );
+      const target = state.sales.find((s) => s.id === action.saleId);
+      const entry = logEntry(
+        "Sistema",
+        0,
+        0,
+        `Auditoria do Patrão: venda ${target ? `${target.sku} (${target.size})` : action.saleId} de ${
+          target?.employeeName ?? "funcionário"
+        } ${action.status === "aprovada" ? "APROVADA" : `CONTESTADA${action.note ? ` — ${action.note}` : ""}`}`,
+      );
+      return { ...state, sales, log: [entry, ...state.log] };
+    }
+    case "BARCODE_SET": {
+      const code = normBarcode(action.barcode);
+      const products = state.products.map((p) =>
+        p.id === action.productId ? { ...p, ...(code ? { barcode: code } : { barcode: undefined }) } : p,
+      );
+      const target = state.products.find((p) => p.id === action.productId);
+      const entry = logEntry(
+        "Sistema",
+        0,
+        0,
+        code
+          ? `Código de barras vinculado: ${target?.sku ?? ""} → ${code}${
+              target?.barcode && target.barcode !== code ? ` (antes: ${target.barcode})` : " — gerado/gravado pelo patrão"
+            }`
+          : `Código de barras removido de ${target?.sku ?? ""}`,
+      );
+      return { ...state, products, log: [entry, ...state.log] };
     }
     case "EMPLOYEE_ADD": {
       const fresh: Employee = {
@@ -680,7 +745,7 @@ function reducer(state: StoreState, action: StoreAction): StoreState {
     case "LOG_CLEAR":
       return { ...state, log: [] };
     case "RESET":
-      return initialState();
+      return initialState(Date.now());
     default:
       return state;
   }
@@ -695,18 +760,28 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<StoreState>(emptyState);
+  // Estado inicial determinístico já na primeira renderização: o SSR entrega a
+  // vitrine populada e o cliente reproduz exatamente o mesmo estado — sem tela
+  // de carregamento bloqueando e sem erro de hidratação.
+  const [state, setState] = useState<StoreState>(initialState);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    let next: StoreState = initialState();
+    // Fallback imediato com os dados mockados da demonstração: a vitrine nunca
+    // depende de localStorage, requisições externas ou APIs para abrir.
+    let next: StoreState;
+    try {
+      next = initialState(Date.now());
+    } catch {
+      next = emptyState();
+    }
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<StoreState>;
         if (parsed && Array.isArray(parsed.products)) {
           const s = parsed.settings ?? ({} as Partial<Settings>);
-          const seeded = initialState();
+          const seeded = initialState(Date.now());
           next = {
             ...seeded,
             ...parsed,
@@ -728,13 +803,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } catch {
-      // ignora dados corrompidos e usa a demonstração padrão
+      // localStorage indisponível, bloqueado ou corrompido: mantém o fallback mockado
     }
     // Hidratação a partir do localStorage precisa ser síncrona no mount para
     // evitar mismatch de SSR — padrão intencional da demonstração.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setState(next);
     setHydrated(true);
+    // Sinaliza ao script de segurança do layout que a hidratação concluiu.
+    (window as Window & { __FLAGRANTE_HYDRATED__?: boolean }).__FLAGRANTE_HYDRATED__ = true;
+  }, []);
+
+  // Rede de segurança: encerra o "Carregando vitrine..." em no máximo 2 segundos,
+  // mesmo que qualquer requisição externa, API ou acesso a storage falhe ou trave.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHydrated(true), 2000);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {

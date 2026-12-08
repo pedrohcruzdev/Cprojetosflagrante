@@ -190,11 +190,16 @@ export function randomAvailableVariant(
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+/** Fuso oficial da loja: garante que SSR e navegador formatem datas/horas
+ *  de forma idêntica (sem mismatch de hidratação), independente do fuso do servidor. */
+export const STORE_TIME_ZONE = "America/Sao_Paulo";
+
 export function timeStr(t: number): string {
   return new Date(t).toLocaleTimeString("pt-BR", {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+    timeZone: STORE_TIME_ZONE,
   });
 }
 
@@ -269,11 +274,18 @@ export function extractColor(name: string): string {
   return "Padrão";
 }
 
-/** Timestamp do início do dia atual (00:00) — usado nas vendas de hoje */
+/** Timestamp do início do dia atual (00:00 no fuso da loja) — usado nas vendas de hoje.
+ *  Cálculo determinístico: servidor e navegador chegam ao mesmo instante. */
 export function startOfToday(): number {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: STORE_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const [y, m, d] = fmt.format(new Date()).split("-").map(Number);
+  // Goiânia = UTC-3 (sem horário de verão): meia-noite local = 03:00 UTC
+  return Date.UTC(y, m - 1, d, 3, 0, 0, 0);
 }
 
 /**

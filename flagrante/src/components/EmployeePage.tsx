@@ -5,20 +5,28 @@ import { useStore } from "@/lib/store";
 import { useToast } from "./toast";
 import { HelpCard } from "./HelpCard";
 import { BackHome } from "./BackHome";
-import { SaleModal } from "./SaleModal";
+import { SaleModal, type SaleAuditContext } from "./SaleModal";
+import { BarcodeScannerModal, playScanBeep } from "./BarcodeScanner";
 import { ResetEmployeeModal } from "./boss/TeamTab";
 import { brl, startOfToday, timeStr, vitrinePriceOf } from "@/lib/format";
 import { templateVarsOf, renderTemplate, vitrineLink } from "@/lib/divulgacao";
 import { TIP_FUNCIONARIO_VENDA, TIP_FUNCIONARIO_WHATS, TIP_FUNCIONARIO_META } from "@/lib/tips-content";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { normBarcode } from "@/lib/data";
+import { fileToSquareDataUrl } from "@/lib/photo";
 import type { Product, Sale } from "@/lib/types";
+import { MANUAL_SALE_REASONS } from "@/lib/types";
 import {
+  AlertIcon,
   BoltIcon,
+  CameraIcon,
   ChartIcon,
   ChatIcon,
+  CheckIcon,
   HomeIcon,
   PlusIcon,
   RefreshIcon,
+  ScanBarcodeIcon,
   SearchIcon,
   SendIcon,
   StoreIcon,
@@ -161,12 +169,23 @@ function Tab({
 
 /* ===================== Venda no Balcão ===================== */
 
-/** Fluxo de venda em aberto: peça + tamanho escolhidos → modal de fechamento */
+/** Venda em aberto: peça + tamanho + contexto de auditoria (etiqueta lida x manual) */
+type PendingSale = { product: Product; size: string; audit?: SaleAuditContext };
+
+/** Fluxo de venda em aberto do balcão — lançamento SOMENTE por leitura ou auditoria */
 function BalcaoTab({ employeeId }: { employeeId: string }) {
   const { state } = useStore();
+  const { push } = useToast();
   const { products } = state;
-  const [sale, setSale] = useState<{ product: Product; size: string } | null>(null);
+  const [sale, setSale] = useState<PendingSale | null>(null);
   const [query, setQuery] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [sizePick, setSizePick] = useState<{ product: Product; audit?: SaleAuditContext } | null>(null);
+  /** peça recém-lida: destaque verde + selo "Etiqueta Lida" no card por alguns segundos */
+  const [lastMatch, setLastMatch] = useState<{ productId: string; at: number } | null>(null);
+  const [usb, setUsb] = useState("");
+  const usbRef = useRef<HTMLInputElement>(null);
 
   const ordered = useMemo(
     () => [...products].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
@@ -175,11 +194,58 @@ function BalcaoTab({ employeeId }: { employeeId: string }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return ordered;
-    return ordered.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
+    return ordered.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.barcode ?? "").includes(q),
+    );
   }, [ordered, query]);
 
   const employee = state.employees.find((e) => e.id === employeeId);
   if (!employee) return null;
+
+  /** Encontra a peça pelo código da etiqueta (barcode) ou pelo SKU impresso na etiqueta */
+  const findProductByCode = (raw: string): Product | undefined => {
+    const key = normBarcode(raw);
+    if (!key) return undefined;
+    return products.find((p) => p.barcode === key) ?? products.find((p) => normBarcode(p.sku) === key);
+  };
+
+  /** Entrada após leitura: 1 tamanho disponível abre a venda direto; vários pedem o tamanho */
+  const startSaleFromScan = (product: Product) => {
+    const available = Object.entries(product.stock).filter(([, qty]) => qty > 0);
+    if (available.length === 0) {
+      push(`Etiqueta lida: ${product.sku} — mas o modelo está esgotado em todos os tamanhos.`, "error");
+      return;
+    }
+    const audit: SaleAuditContext = { scanMode: "etiqueta" };
+    if (available.length === 1) {
+      setSale({ product, size: available[0][0], audit });
+    } else {
+      setSizePick({ product, audit });
+    }
+  };
+
+  /** Código lido por câmera, leitor USB ou digitação no campo de bipe */
+  const handleCode = (raw: string) => {
+    const code = normBarcode(raw);
+    if (!code) return;
+    setUsb("");
+    const found = findProductByCode(code);
+    if (!found) {
+      playScanBeep(false);
+      push(
+        `Código "${code}" não corresponde a nenhuma peça do estoque. Confira a etiqueta ou lance como Sem Etiqueta (Auditoria).`,
+        "error",
+      );
+      usbRef.current?.focus();
+      return;
+    }
+    playScanBeep(true);
+    setLastMatch({ productId: found.id, at: Date.now() });
+    window.setTimeout(() => setLastMatch((prev) => (prev?.productId === found.id ? null : prev)), 6000);
+    push(`Etiqueta Lida ✓ ${found.sku} — ${found.name} • escolha o tamanho e confirme com seu PIN`);
+    startSaleFromScan(found);
+    usbRef.current?.focus();
+  };
 
   return (
     <section>
@@ -189,30 +255,101 @@ function BalcaoTab({ employeeId }: { employeeId: string }) {
       </h2>
       <HelpCard {...TIP_FUNCIONARIO_VENDA} className="mt-2" />
 
+      {/* BARRA DE LEITURA: câmera do celular + leitor USB de balcão */}
+      <div className="mt-3 rounded-2xl border-2 border-[#D7FF3E]/60 bg-[#D7FF3E]/[0.07] p-3.5 shadow-[0_0_28px_rgba(215,255,62,0.10)]">
+        <p className="mb-2 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#D7FF3E]">
+          <ScanBarcodeIcon className="h-4 w-4" />
+          Lançamento da venda — leia a etiqueta da peça
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button
+            onClick={() => setScannerOpen(true)}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#D7FF3E] px-4 py-3 text-sm font-extrabold text-black transition-all hover:brightness-110 active:scale-[0.98]"
+            title="Abrir a câmera do dispositivo e ler o código de barras ou QR Code da etiqueta"
+          >
+            <CameraIcon className="h-4 w-4" />
+            Ler Etiqueta / Código de Barras
+          </button>
+          <button
+            onClick={() => setManualOpen(true)}
+            className="flex items-center justify-center gap-2 rounded-xl border border-amber-400/60 bg-amber-400/10 px-4 py-3 text-sm font-extrabold text-amber-300 transition-all hover:bg-amber-400/20 active:scale-[0.98]"
+            title="Etiqueta rasgada, peça sem etiqueta ou câmera indisponível: lança com motivo e vai para a auditoria do patrão"
+          >
+            <AlertIcon className="h-4 w-4" />
+            Lançar Sem Etiqueta (Auditoria)
+          </button>
+        </div>
+        {/* Campo focado para o leitor USB de balcão (funciona como teclado: lê e dá Enter) */}
+        <div className="relative mt-2">
+          <ScanBarcodeIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input
+            ref={usbRef}
+            value={usb}
+            onChange={(e) => setUsb(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleCode(usb);
+              }
+            }}
+            autoFocus
+            aria-label="Campo do leitor USB de código de barras (bipe a etiqueta e dê Enter)"
+            placeholder="Leitor USB de balcão: bip a etiqueta aqui (envia Enter) — ou digite o código"
+            className="w-full rounded-xl border border-zinc-600 bg-black py-3 pl-11 pr-3 font-mono text-sm uppercase tracking-wider text-white outline-none transition-colors placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-zinc-500 focus:border-[#D7FF3E]"
+          />
+        </div>
+        <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-400">
+          O leitor USB funciona como teclado: o campo já nasce focado e cada leitura adiciona a peça com o selo verde
+          <b className="text-emerald-400"> Etiqueta Lida</b> + bipe de confirmação. Lançamento clicando na lista não é
+          mais permitido — etiqueta rasgada/ausente usa o botão amarelo de auditoria.
+        </p>
+      </div>
+
       <div className="relative mt-3">
         <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar peça por nome ou SKU (o bipe do código também preenche aqui)…"
+          placeholder="Consultar peça por nome, SKU ou código de etiqueta (apenas consulta)…"
           className="w-full rounded-xl border border-zinc-700 bg-zinc-900 py-2.5 pl-10 pr-4 text-sm text-white outline-none transition-colors placeholder:text-zinc-500 focus:border-[#D7FF3E]"
         />
       </div>
 
+      {/* Lista de peças: apenas consulta — venda entra pelo leitor ou pela auditoria */}
       <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((p) => {
           const total = Object.values(p.stock).reduce((a, b) => a + b, 0);
           const vigente = vitrinePriceOf(p);
           const onPromo = !!p.promo?.active && p.promo.price > 0;
+          const matched = lastMatch?.productId === p.id;
           return (
-            <div key={p.id} className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
+            <div
+              key={p.id}
+              className={`rounded-xl border p-3 transition-colors ${
+                matched ? "border-emerald-500 bg-emerald-500/[0.08]" : "border-zinc-800 bg-zinc-900/60"
+              }`}
+            >
               <div className="flex items-center gap-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.image} alt={p.name} className="h-11 w-11 shrink-0 rounded-lg border border-zinc-700 bg-white object-cover" />
+                <img
+                  src={p.image}
+                  alt={p.name}
+                  className="h-11 w-11 shrink-0 rounded-lg border border-zinc-700 bg-white object-cover"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold text-white">{p.name}</p>
                   <p className="text-[10px] text-zinc-500">
-                    <span className="font-mono">{p.sku}</span> •{" "}
+                    <span className="font-mono">{p.sku}</span>
+                    {p.barcode ? (
+                      <>
+                        {" "}
+                        • <span className="font-mono">{p.barcode}</span>
+                      </>
+                    ) : (
+                      " • sem etiqueta de fábrica"
+                    )}
+                    {" "}
+                    •{" "}
                     {onPromo ? (
                       <>
                         <span className="line-through">{brl(p.price)}</span>{" "}
@@ -225,22 +362,25 @@ function BalcaoTab({ employeeId }: { employeeId: string }) {
                   </p>
                 </div>
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {/* Tamanhos apenas informativos: o lançamento é pelo leitor/auditoria */}
                 {Object.entries(p.stock).map(([size, qty]) => (
-                  <button
+                  <span
                     key={size}
-                    disabled={qty <= 0}
-                    onClick={() => setSale({ product: p, size })}
-                    title={qty <= 0 ? "Sem estoque neste tamanho" : `Fechar venda ${p.sku} tamanho ${size}`}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition-colors ${
-                      qty <= 0
-                        ? "cursor-not-allowed border-zinc-800 text-zinc-600 line-through"
-                        : "border-zinc-600 text-zinc-200 hover:border-[#D7FF3E] hover:text-[#D7FF3E]"
+                    title={qty <= 0 ? "Sem estoque neste tamanho" : `${qty} un. em estoque`}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-extrabold ${
+                      qty <= 0 ? "border-zinc-800 text-zinc-600 line-through" : "border-zinc-700 text-zinc-300"
                     }`}
                   >
                     {size}
-                  </button>
+                  </span>
                 ))}
+                {matched && (
+                  <span className="ml-auto flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-extrabold text-black">
+                    <CheckIcon className="h-3 w-3" />
+                    Etiqueta Lida
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -258,10 +398,372 @@ function BalcaoTab({ employeeId }: { employeeId: string }) {
           size={sale.size}
           origin="Balcão"
           employee={employee}
-          onClose={() => setSale(null)}
+          audit={sale.audit}
+          onClose={() => {
+            setSale(null);
+            usbRef.current?.focus();
+          }}
+        />
+      )}
+
+      {/* Escolha de tamanho quando a etiqueta lida tem vários tamanhos em estoque */}
+      {sizePick && (
+        <SizePickModal
+          product={sizePick.product}
+          onClose={() => setSizePick(null)}
+          onPick={(size) => {
+            setSale({ product: sizePick.product, size, audit: sizePick.audit });
+            setSizePick(null);
+          }}
+        />
+      )}
+
+      <BarcodeScannerModal
+        open={scannerOpen}
+        title="Ler Etiqueta / Código de Barras"
+        onClose={() => {
+          setScannerOpen(false);
+          usbRef.current?.focus();
+        }}
+        onDetected={(code) => {
+          setScannerOpen(false);
+          handleCode(code);
+        }}
+      />
+
+      {manualOpen && (
+        <ManualSaleModal
+          onClose={() => {
+            setManualOpen(false);
+            usbRef.current?.focus();
+          }}
+          onConfirm={(product, size, reason, photo) => {
+            setManualOpen(false);
+            setSale({
+              product,
+              size,
+              audit: {
+                scanMode: "manual",
+                manualReason: reason,
+                ...(photo ? { manualPhoto: photo } : {}),
+              },
+            });
+          }}
         />
       )}
     </section>
+  );
+}
+
+/** Escolha de tamanho após a leitura da etiqueta (vários tamanhos em estoque) */
+function SizePickModal({
+  product,
+  onClose,
+  onPick,
+}: {
+  product: Product;
+  onClose: () => void;
+  onPick: (size: string) => void;
+}) {
+  const available = Object.entries(product.stock).filter(([, qty]) => qty > 0);
+  return (
+    <div className="fixed inset-0 z-[220] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-sm rounded-2xl border border-emerald-500/40 bg-zinc-900 p-5 shadow-2xl">
+        <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+          <CheckIcon className="h-3.5 w-3.5" />
+          Etiqueta Lida — {product.sku}
+        </p>
+        <h2 className="mt-0.5 text-lg font-black tracking-tight text-white">Escolha o tamanho vendido</h2>
+        <p className="mt-1 text-xs text-zinc-400">{product.name}</p>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {available.map(([size, qty]) => (
+            <button
+              key={size}
+              onClick={() => onPick(size)}
+              title={`${qty} un. em estoque`}
+              className="rounded-xl border border-zinc-600 bg-zinc-800 px-3 py-3 text-center transition-colors hover:border-[#D7FF3E] hover:text-[#D7FF3E]"
+            >
+              <span className="block text-sm font-black text-white">{size}</span>
+              <span className="block text-[10px] font-bold text-zinc-500">{qty} un.</span>
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={onClose}
+          className="mt-3 w-full rounded-xl border border-zinc-600 px-4 py-2.5 text-sm font-extrabold text-zinc-300 transition-colors hover:border-zinc-400 hover:text-white"
+        >
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Lançamento Sem Etiqueta (Auditoria): o funcionário escolhe a peça/tamanho,
+ * informa o motivo obrigatório e pode anexar foto da etiqueta/peça. A venda
+ * segue normalmente pelo SaleModal (não trava o caixa), mas fica marcada como
+ * "Venda Sem Leitura" vinculada ao PIN/nome dele para conferência do patrão.
+ */
+function ManualSaleModal({
+  onClose,
+  onConfirm,
+}: {
+  onClose: () => void;
+  onConfirm: (product: Product, size: string, reason: string, photo?: string) => void;
+}) {
+  const { state } = useStore();
+  const { push } = useToast();
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<Product | null>(null);
+  const [size, setSize] = useState<string | null>(null);
+  const [reason, setReason] = useState<string>("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const ordered = useMemo(
+    () => [...state.products].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    [state.products],
+  );
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return ordered;
+    return ordered.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || (p.barcode ?? "").includes(q),
+    );
+  }, [ordered, query]);
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await fileToSquareDataUrl(file);
+      setPhoto(dataUrl);
+      push("Foto da etiqueta/peça anexada à auditoria");
+    } catch (e) {
+      push(`Falha ao ler a foto: ${(e as Error).message}`, "error");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const confirm = () => {
+    if (!picked) {
+      push("Escolha a peça que está sendo vendida.", "error");
+      return;
+    }
+    if (!size) {
+      push("Escolha o tamanho vendido.", "error");
+      return;
+    }
+    if (!reason) {
+      push("Escolha o motivo do lançamento sem etiqueta — obrigatório para a auditoria.", "error");
+      return;
+    }
+    onConfirm(picked, size, reason, photo ?? undefined);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[220] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-amber-400/50 bg-zinc-900 p-5 shadow-2xl">
+        <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
+          <AlertIcon className="h-3.5 w-3.5" />
+          Lançar Sem Etiqueta (Auditoria)
+        </p>
+        <h2 className="mt-0.5 text-lg font-black tracking-tight text-white">Venda sem leitura de etiqueta</h2>
+        <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+          O cliente não espera: a venda fecha normalmente com o seu PIN — mas fica marcada como
+          <b className="text-amber-300"> Venda Sem Leitura</b> vinculada ao seu PIN e nome, para o patrão conferir no
+          fechamento do dia.
+        </p>
+
+        {/* Passo 1: escolher a peça */}
+        <div className="mt-3">
+          <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">1. Peça vendida</p>
+          {!picked ? (
+            <>
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  autoFocus
+                  placeholder="Buscar peça por nome ou SKU…"
+                  className="w-full rounded-xl border border-zinc-700 bg-black py-2.5 pl-10 pr-4 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-[#D7FF3E]"
+                />
+              </div>
+              <div className="mt-2 max-h-[220px] space-y-1.5 overflow-y-auto pr-1">
+                {filtered.map((p) => {
+                  const total = Object.values(p.stock).reduce((a, b) => a + b, 0);
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => {
+                        setPicked(p);
+                        setSize(null);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl border border-zinc-800 bg-black/40 p-2.5 text-left transition-colors hover:border-[#D7FF3E]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={p.image}
+                        alt={p.name}
+                        className="h-10 w-10 shrink-0 rounded-lg border border-zinc-700 bg-white object-cover"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-bold text-white">{p.name}</span>
+                        <span className="block text-[10px] text-zinc-500">
+                          <span className="font-mono">{p.sku}</span> • {brl(vitrinePriceOf(p))} •{" "}
+                          <b className={total === 0 ? "text-red-400" : "text-zinc-400"}>{total} un.</b>
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+                {filtered.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-6 text-center text-xs text-zinc-500">
+                    Nenhuma peça encontrada com &quot;{query}&quot;.
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-[#D7FF3E]/40 bg-[#D7FF3E]/[0.06] p-3">
+              <div className="flex items-center gap-2.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={picked.image}
+                  alt={picked.name}
+                  className="h-11 w-11 shrink-0 rounded-lg border border-zinc-700 bg-white object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-bold text-white">{picked.name}</p>
+                  <p className="text-[10px] text-zinc-500">
+                    <span className="font-mono">{picked.sku}</span> • {brl(vitrinePriceOf(picked))} vigente
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setPicked(null);
+                    setSize(null);
+                  }}
+                  className="shrink-0 rounded-lg border border-zinc-600 px-2.5 py-1.5 text-[10px] font-extrabold text-zinc-300 transition-colors hover:border-zinc-400 hover:text-white"
+                >
+                  Trocar
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Passo 2: tamanho */}
+        {picked && (
+          <div className="mt-3">
+            <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">2. Tamanho vendido</p>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(picked.stock).map(([s, qty]) => (
+                <button
+                  key={s}
+                  disabled={qty <= 0}
+                  onClick={() => setSize(s)}
+                  title={qty <= 0 ? "Sem estoque neste tamanho" : `${qty} un. em estoque`}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-extrabold transition-colors ${
+                    qty <= 0
+                      ? "cursor-not-allowed border-zinc-800 text-zinc-600 line-through"
+                      : size === s
+                        ? "border-[#D7FF3E] bg-[#D7FF3E] text-black"
+                        : "border-zinc-600 bg-zinc-800 text-zinc-200 hover:border-[#D7FF3E]"
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Passo 3: motivo obrigatório */}
+        <div className="mt-3">
+          <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+            3. Motivo (obrigatório — fica registrado para o patrão)
+          </p>
+          <div className="grid gap-1.5 sm:grid-cols-3">
+            {MANUAL_SALE_REASONS.map((r) => (
+              <button
+                key={r}
+                onClick={() => setReason(r)}
+                className={`rounded-xl border px-3 py-2.5 text-[11px] font-extrabold transition-colors ${
+                  reason === r
+                    ? "border-amber-400 bg-amber-400 text-black"
+                    : "border-zinc-600 bg-zinc-800 text-zinc-200 hover:border-amber-400/60"
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Passo 4: foto opcional */}
+        <div className="mt-3 rounded-xl border border-zinc-700 bg-zinc-800/40 p-3">
+          <p className="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+            4. Foto da etiqueta/peça (opcional — ajuda o patrão a conferir)
+          </p>
+          {photo ? (
+            <div className="flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photo}
+                alt="Foto anexada da etiqueta/peça"
+                className="h-16 w-16 rounded-lg border border-amber-400/50 object-cover"
+              />
+              <button
+                onClick={() => setPhoto(null)}
+                className="rounded-lg border border-zinc-600 px-2.5 py-1.5 text-[10px] font-extrabold text-zinc-300 transition-colors hover:border-red-400 hover:text-red-300"
+              >
+                Remover foto
+              </button>
+            </div>
+          ) : (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => void handleFile(e.target.files?.[0])}
+              />
+              <button
+                onClick={() => fileRef.current?.click()}
+                disabled={photoBusy}
+                className="flex items-center gap-1.5 rounded-xl border border-zinc-600 px-3.5 py-2 text-xs font-extrabold text-zinc-200 transition-colors hover:border-[#D7FF3E] hover:text-[#D7FF3E] disabled:opacity-50"
+              >
+                <CameraIcon className="h-3.5 w-3.5" />
+                {photoBusy ? "Processando foto…" : "Tirar foto rápida da etiqueta/peça"}
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={confirm}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-extrabold text-black transition-all hover:brightness-110 active:scale-[0.98]"
+          >
+            <AlertIcon className="h-4 w-4" />
+            Ir para o fechamento (com auditoria)
+          </button>
+          <button
+            onClick={onClose}
+            className="rounded-xl border border-zinc-600 px-4 py-2.5 text-sm font-extrabold text-zinc-300 transition-colors hover:border-zinc-400 hover:text-white"
+          >
+            Cancelar
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

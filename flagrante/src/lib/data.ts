@@ -49,6 +49,56 @@ export function makeId(prefix: string): string {
   return uid(prefix);
 }
 
+/** Normaliza códigos de etiqueta/SKU para comparação (maiúsculas, sem espaços) */
+export function normBarcode(s: string): string {
+  return s.trim().toUpperCase().replace(/\s+/g, "");
+}
+
+/**
+ * Gera um código EAN-13 válido (prefixo 789 = Brasil) para peças sem etiqueta
+ * de fábrica: números aleatórios + dígito verificador calculado pelo padrão
+ * GTIN (pesos 1/3 alternados) — leitores físicos e câmera reconhecem normalmente.
+ */
+export function generateEan13(): string {
+  let body = "789";
+  for (let i = 0; i < 9; i++) body += Math.floor(Math.random() * 10);
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(body[i]) * (i % 2 === 0 ? 1 : 3);
+  const check = (10 - (sum % 10)) % 10;
+  return `${body}${check}`;
+}
+
+/**
+ * Gera um código EAN-13 único no catálogo atual: repete a geração até não
+ * colidir com barcode/SKU já cadastrados (para peças sem etiqueta de fábrica —
+ * o botão "Gerar código" dos cadastros do patrão).
+ */
+export function uniqueBarcode(
+  existing: Array<Pick<Product, "sku" | "barcode">> | Product[],
+): string {
+  const taken = new Set(
+    existing.flatMap((p) => {
+      const list = [normBarcode(p.sku)];
+      if (p.barcode) list.push(normBarcode(p.barcode));
+      return list;
+    }),
+  );
+  for (let i = 0; i < 50; i++) {
+    const code = generateEan13();
+    if (!taken.has(code)) return code;
+  }
+  return generateEan13();
+}
+
+/**
+ * ID determinístico para os registros semeados: servidor (SSR) e navegador
+ * geram exatamente os mesmos valores, então a primeira renderização do cliente
+ * casa com o HTML inicial sem erro de hidratação.
+ */
+function sid(prefix: string, n: number): string {
+  return `${prefix}-seed-${n}`;
+}
+
 /** SVG de reserva para produtos criados fora do catálogo inicial (importação/cadastro express) */
 export function placeholderImage(name: string): string {
   const initials = name
@@ -129,6 +179,7 @@ export function seedProducts(now: number): Product[] {
     {
       id: "p-cam-001",
       sku: "CAM-001",
+      barcode: "7891234567890",
       name: "Camiseta Oversized Flagrante — Preta",
       category: "camisetas",
       price: 59.9,
@@ -139,6 +190,7 @@ export function seedProducts(now: number): Product[] {
     {
       id: "p-cam-002",
       sku: "CAM-002",
+      barcode: "7892345678901",
       name: "Camiseta Vintage Garavelo — Off-White",
       category: "camisetas",
       price: 49.9,
@@ -149,6 +201,7 @@ export function seedProducts(now: number): Product[] {
     {
       id: "p-ten-001",
       sku: "TEN-001",
+      barcode: "7893456789012",
       name: "Tênis Urban Run Beta — Branco/Cinza",
       category: "tenis",
       price: 199.9,
@@ -159,6 +212,7 @@ export function seedProducts(now: number): Product[] {
     {
       id: "p-ten-002",
       sku: "TEN-002",
+      barcode: "7894567890123",
       name: "Tênis Slip-On Essential — Preto",
       category: "tenis",
       price: 129.9,
@@ -169,6 +223,7 @@ export function seedProducts(now: number): Product[] {
     {
       id: "p-con-001",
       sku: "CON-001",
+      // peça sem etiqueta de fábrica: o patrão gera o código único no Painel
       name: "Conjunto Moletom Flagrante — Cinza Mescla",
       category: "conjuntos",
       price: 149.9,
@@ -179,6 +234,7 @@ export function seedProducts(now: number): Product[] {
     {
       id: "p-bon-001",
       sku: "BON-001",
+      barcode: "7895678901234",
       name: "Boné Dad Hat Aba Reta — Preto",
       category: "bones",
       price: 69.9,
@@ -191,6 +247,7 @@ export function seedProducts(now: number): Product[] {
 
 /** Pedidos de histórico para a fila e o feed unificado abrirem com conteúdo */
 export function seedOrders(now: number): Order[] {
+  let n = 0;
   const mk = (
     channel: Order["channel"],
     sku: string,
@@ -202,7 +259,7 @@ export function seedOrders(now: number): Order[] {
     price: number,
     note: string,
   ): Order => ({
-    id: uid("ped"),
+    id: sid("ped", ++n),
     channel,
     productId,
     sku,
@@ -226,7 +283,7 @@ export function seedOrders(now: number): Order[] {
 export function seedLog(now: number) {
   return [
     {
-      id: uid("log"),
+      id: sid("log", 1),
       time: now - 1000 * 60 * 47,
       origin: "Planilha" as const,
       updated: 21,
@@ -234,7 +291,7 @@ export function seedLog(now: number) {
       detail: "Importação do arquivo estoque-sistema.csv — 6 produtos processados, 4 variantes zeradas",
     },
     {
-      id: uid("log"),
+      id: sid("log", 2),
       time: now - 1000 * 60 * 26,
       origin: "API" as const,
       updated: 1,
@@ -242,7 +299,7 @@ export function seedLog(now: number) {
       detail: "Webhook Bling: entrada de estoque 5x CAM-001 tamanho G",
     },
     {
-      id: uid("log"),
+      id: sid("log", 3),
       time: now - 1000 * 60 * 12,
       origin: "Balcão" as const,
       updated: 0,
@@ -287,6 +344,7 @@ export function seedEmployees(now: number): Employee[] {
 
 /** Vendas de demonstração já vinculadas aos funcionários (balcão / WhatsApp) */
 export function seedSales(now: number): Sale[] {
+  let n = 0;
   const mk = (
     employeeId: string,
     employeeName: string,
@@ -302,7 +360,7 @@ export function seedSales(now: number): Sale[] {
     minutesAgo: number,
     customer?: string,
   ): Sale => ({
-    id: uid("vda"),
+    id: sid("vda", ++n),
     time: now - minutesAgo * 60000,
     employeeId,
     employeeName,
@@ -328,8 +386,9 @@ export function seedSales(now: number): Sale[] {
 
 /** Conversas de WhatsApp de demonstração, separadas por funcionário */
 export function seedChats(now: number): Record<string, WhatsAppChat[]> {
+  let m = 0;
   const msg = (from: WhatsAppChat["messages"][number]["from"], text: string, minutesAgo: number) => ({
-    id: uid("msg"),
+    id: sid("msg", ++m),
     from,
     text,
     time: now - minutesAgo * 60000,
@@ -338,7 +397,7 @@ export function seedChats(now: number): Record<string, WhatsAppChat[]> {
   return {
     "emp-ana": [
       {
-        id: uid("chat"),
+        id: sid("chat", 1),
         customer: "Marina Alves",
         phone: "5562988887777",
         updatedAt: now - 8 * 60000,
@@ -350,7 +409,7 @@ export function seedChats(now: number): Record<string, WhatsAppChat[]> {
         ],
       },
       {
-        id: uid("chat"),
+        id: sid("chat", 2),
         customer: "Carlos Mendes",
         phone: "5562977776666",
         updatedAt: now - 66 * 60000,
@@ -362,7 +421,7 @@ export function seedChats(now: number): Record<string, WhatsAppChat[]> {
     ],
     "emp-bruno": [
       {
-        id: uid("chat"),
+        id: sid("chat", 3),
         customer: "Juliana Prado",
         phone: "5562966665555",
         updatedAt: now - 20 * 60000,
@@ -380,7 +439,7 @@ export function seedChats(now: number): Record<string, WhatsAppChat[]> {
 export function seedDivulgaLog(now: number): DivulgaEntry[] {
   return [
     {
-      id: uid("div"),
+      id: sid("div", 1),
       time: now - 1000 * 60 * 55,
       kind: "ultimas",
       productName: "Tênis Slip-On Essential — Preto",
@@ -390,7 +449,7 @@ export function seedDivulgaLog(now: number): DivulgaEntry[] {
       link: "/",
     },
     {
-      id: uid("div"),
+      id: sid("div", 2),
       time: now - 1000 * 60 * 130,
       kind: "novidade",
       productName: "Boné Dad Hat Aba Reta — Preto",

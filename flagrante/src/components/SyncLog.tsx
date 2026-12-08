@@ -53,7 +53,7 @@ export function SyncLog() {
               className="flex flex-col gap-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3"
             >
               <span className="shrink-0 font-mono text-[11px] text-zinc-500">
-                {new Date(entry.time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                {new Date(entry.time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "America/Sao_Paulo" })}
               </span>
               <span
                 className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${ORIGIN_STYLES[entry.origin]}`}

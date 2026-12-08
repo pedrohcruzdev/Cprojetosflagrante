@@ -5,7 +5,7 @@ import { useStore } from "@/lib/store";
 import { useToast } from "../toast";
 import { HelpCard } from "../HelpCard";
 import { PromoInline } from "./PromoInline";
-import { CHANNELS, categoryLabel } from "@/lib/data";
+import { CHANNELS, categoryLabel, normBarcode, uniqueBarcode } from "@/lib/data";
 import { brl, parseTypedNumber, platformPriceOf, platformSpecsOf, platformStatusOf, totalStock, type PlatformSpec } from "@/lib/format";
 import { TIP_ESPELHO } from "@/lib/tips-content";
 import type { Product, PlatformStatus } from "@/lib/types";
@@ -29,6 +29,8 @@ export function MirrorTab() {
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
   const [feeDrafts, setFeeDrafts] = useState<Record<string, string>>({});
   const [promoOpenId, setPromoOpenId] = useState<string | null>(null);
+  /** rascunho do código de barras por produto (edição inline no espelho) */
+  const [barcodeDrafts, setBarcodeDrafts] = useState<Record<string, string>>({});
   const flashTimer = useRef<number | null>(null);
 
   const specs = useMemo(() => platformSpecsOf(CHANNELS, customPlatforms, settings), [customPlatforms, settings]);
@@ -103,6 +105,30 @@ export function MirrorTab() {
     setFeeDrafts((prev) => {
       const next = { ...prev };
       delete next[spec.id];
+      return next;
+    });
+  };
+
+  /** vincula/gera o código de barras da etiqueta usado pelo leitor do balcão */
+  const commitBarcode = (id: string, sku: string, raw: string) => {
+    const code = normBarcode(raw);
+    if (code) {
+      const dupe = products.find((p) => p.id !== id && (p.barcode === code || normBarcode(p.sku) === code));
+      if (dupe) {
+        push(`O código ${code} já está vinculado a ${dupe.sku} (${dupe.name}).`, "error");
+        setBarcodeDrafts((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        return;
+      }
+      dispatch({ type: "BARCODE_SET", productId: id, barcode: code });
+      push(`Código de barras de ${sku} gravado: ${code} — o leitor do balcão reconhece agora`);
+    }
+    setBarcodeDrafts((prev) => {
+      const next = { ...prev };
+      delete next[id];
       return next;
     });
   };
@@ -201,6 +227,31 @@ export function MirrorTab() {
                         </b>{" "}
                         • {vendas} venda(s)
                       </p>
+                      {/* Código de barras da etiqueta — editável + geração única */}
+                      <div className="mt-1.5 flex items-center gap-1">
+                        <input
+                          value={barcodeDrafts[p.id] ?? p.barcode ?? ""}
+                          onChange={(e) =>
+                            setBarcodeDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: e.target.value.toUpperCase().replace(/\s+/g, ""),
+                            }))
+                          }
+                          onBlur={(e) => commitBarcode(p.id, p.sku, e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && commitBarcode(p.id, p.sku, e.currentTarget.value)}
+                          placeholder="sem código — bipe ou gere"
+                          aria-label={`Código de barras da etiqueta de ${p.name}`}
+                          title="Código de barras lido pelo leitor do balcão — bipe, digite ou gere um EAN-13 único"
+                          className="w-[150px] rounded border border-zinc-700 bg-black px-1.5 py-1 font-mono text-[10px] font-bold tracking-wider text-white outline-none placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-zinc-600 focus:border-[#D7FF3E]"
+                        />
+                        <button
+                          onClick={() => commitBarcode(p.id, p.sku, uniqueBarcode(products))}
+                          title="Gerar um código EAN-13 único para peça sem etiqueta de fábrica"
+                          className="shrink-0 rounded border border-[#D7FF3E]/50 bg-[#D7FF3E]/10 px-1.5 py-1 text-[10px] font-extrabold text-[#D7FF3E] transition-colors hover:bg-[#D7FF3E]/20"
+                        >
+                          Gerar
+                        </button>
+                      </div>
                       <button
                         onClick={() => setPromoOpenId(promoOpenId === p.id ? null : p.id)}
                         className={`mt-1.5 flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-extrabold transition-colors ${

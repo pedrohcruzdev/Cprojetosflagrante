@@ -45,6 +45,8 @@ export interface Promo {
 export interface Product {
   id: string;
   sku: string;
+  /** Código de barras da etiqueta (EAN/código gerado) — usado pelo leitor do balcão */
+  barcode?: string;
   name: string;
   category: CategoryId;
   /** preço padrão (Vitrine / Balcão) */
@@ -118,6 +120,21 @@ export type SaleOrigin = "Balcão" | "WhatsApp";
 /** Como o preço da venda foi fechado */
 export type SaleMode = "normal" | "manual";
 
+/** Como a peça entrou na venda: etiqueta lida (leitor/câmera/USB) ou lançamento manual auditado */
+export type SaleScanMode = "etiqueta" | "manual";
+
+/** Status da conferência do patrão para vendas sem leitura de etiqueta */
+export type AuditStatus = "pendente" | "aprovada" | "contestada";
+
+/** Motivos fixos do lançamento sem etiqueta (auditoria antifraude) */
+export const MANUAL_SALE_REASONS = [
+  "Etiqueta rasgada",
+  "Peça sem etiqueta",
+  "Câmera indisponível",
+] as const;
+
+export type ManualSaleReason = (typeof MANUAL_SALE_REASONS)[number];
+
 /** Venda vinculada a um funcionário (balcão ou WhatsApp dele) com comissão calculada */
 export interface Sale {
   id: string;
@@ -138,6 +155,16 @@ export interface Sale {
   /** comissão gerada: finalPrice × commissionPct do funcionário */
   commission: number;
   customer?: string;
+  /** auditoria de leitura: etiqueta lida pelo leitor/câmera ou lançamento manual */
+  scanMode?: SaleScanMode;
+  /** motivo obrigatório quando scanMode = "manual" */
+  manualReason?: string;
+  /** foto opcional da etiqueta/peça no lançamento manual (dataURL comprimido) */
+  manualPhoto?: string;
+  /** conferência do patrão (apenas para vendas sem leitura) */
+  auditStatus?: AuditStatus;
+  /** observação do patrão quando contesta a venda */
+  auditNote?: string;
 }
 
 /** Conta do funcionário/vendedor (senha/PIN próprio, meta e comissão) */
@@ -278,7 +305,18 @@ export type StoreAction =
       finalPrice: number;
       mode: SaleMode;
       customer?: string;
+      /** auditoria: etiqueta lida ou lançamento manual sem leitura */
+      scanMode?: SaleScanMode;
+      manualReason?: string;
+      manualPhoto?: string;
     }
+  | {
+      type: "SALE_AUDIT";
+      saleId: string;
+      status: Exclude<AuditStatus, "pendente">;
+      note?: string;
+    }
+  | { type: "BARCODE_SET"; productId: string; barcode: string }
   | {
       type: "EMPLOYEE_ADD";
       name: string;
